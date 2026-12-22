@@ -13,7 +13,7 @@ begin
  begin perform public.ancora('state',jsonb_build_object('id',a,'rev',1,'state','trash')); raise exception 'removed admin'; exception when others then if sqlerrm <> 'Mantenha um administrador ativo' then raise; end if; end;
  t:=public.ancora('save','{"kind":"team","name":"Test Team","data":{}}');
  r:=public.ancora('save','{"kind":"role","name":"Test Role","data":{"rights":["view","create"]}}');
- update foundation.items set state='active' where kind='account' and id<>a;
+ insert into foundation.items(kind,name,data) values('account',gen_random_uuid()::text||'@example.invalid',jsonb_build_object('person',p,'admin',true,'assignments','[]'::jsonb));
  update foundation.items set data=jsonb_build_object('person',p,'admin',false,'assignments',jsonb_build_array(jsonb_build_object('team',t->>'id','role',r->>'id'))) where id=a;
  perform public.ancora('save',jsonb_build_object('kind','person','name','Test 2','data',jsonb_build_object('teams',jsonb_build_array(t->>'id'))));
  perform public.ancora();

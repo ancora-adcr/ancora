@@ -32,6 +32,14 @@ const kinds = {
   sessions: ["Sessões", "", "monitor"],
 };
 const rules = {
+  finance: "Ver caixa",
+  post: "Lançar e receber",
+  attach: "Acessar comprovantes",
+  verify: "Conferir Pix",
+  reverse: "Estornar",
+  close: "Fechar caixa",
+  reopen: "Reabrir caixa",
+  credit: "Autorizar crédito",
   view: "Ver pessoas",
   create: "Cadastrar pessoas",
   edit: "Editar pessoas",
@@ -84,6 +92,7 @@ function toast(msg, undo) {
   timer = setTimeout(() => (notice.hidden = true), undo ? 15000 : 3500);
 }
 function login(msg = "") {
+  resetCash();
   epoch++;
   model = null;
   activeTab = false;
@@ -175,7 +184,12 @@ function draw() {
     canManage = can("manage");
   if (
     !admin &&
-    !["home", "person", ...(canManage ? ["account"] : [])].includes(route)
+    ![
+      "home",
+      "person",
+      ...(can("finance") ? ["cash"] : []),
+      ...(canManage ? ["account"] : []),
+    ].includes(route)
   )
     route = "home";
   let heads = Object.keys(kinds).filter(
@@ -185,7 +199,8 @@ function draw() {
       (k === "account" && canManage),
   );
   let main = "";
-  if (route === "home" || route === "settings") {
+  if (route === "cash") main = ' <section id="cash"></section>';
+  else if (route === "home" || route === "settings") {
     const home = route === "home";
     main =
       "<h2>" +
@@ -270,17 +285,18 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 1.00</footer><nav>' +
+    '<footer class="version">V 2.00</footer><nav>' +
     nav("home", "Início", "house") +
+    (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
     (can("view") ? nav("person", "Pessoas", "users") : "") +
     (admin
-      ? nav("team", "Ministérios", "church") +
-        nav("settings", "Gestão", "settings-2")
+      ? nav("settings", "Gestão", "settings-2")
       : canManage
         ? nav("account", "Contas", "key-round")
         : "") +
     "</nav></div>";
   $(".logo").src = logo;
+  if (route === "cash") showCash();
   if ($("#q")) {
     $("#q").oninput = (e) => {
       filters.q = e.target.value;
@@ -308,7 +324,15 @@ function rows() {
       (model[route] || [])
         .map((x) => {
           let title = x.action
-            ? actions[x.action] + " · " + (x.name || "")
+            ? (actions[x.action] ||
+                (x.action.startsWith("Caixa · ")
+                  ? "Caixa · " +
+                    ({ bill: "Conta", move: "Movimento", ...eventsCash }[
+                      x.action.slice(8)
+                    ] || "Registro")
+                  : x.action)) +
+              " · " +
+              (x.name || "")
             : label(x.account);
           let desc =
             x.email ||
@@ -677,6 +701,21 @@ function edit(o) {
       });
     if (k === "role") {
       data.rights = f.getAll("rights");
+      if (
+        data.rights.some((r) =>
+          [
+            "post",
+            "verify",
+            "attach",
+            "credit",
+            "reverse",
+            "close",
+            "reopen",
+          ].includes(r),
+        ) &&
+        !data.rights.includes("finance")
+      )
+        data.rights.push("finance");
       if (data.rights.length && !data.rights.includes("view"))
         data.rights.push("view");
       if (o) {
@@ -690,19 +729,15 @@ function edit(o) {
     if (isAccount) {
       data.admin = admin && f.has("admin");
       data.person = f.get("person");
-      data.assignments = f
-        .getAll("team")
-        .map((team, i) => ({
-          team,
-          role: f.getAll("role")[i],
-          until: f.getAll("until")[i],
-          allow: Object.keys(rules).filter(
-            (r) => f.getAll("x" + r)[i] === "allow",
-          ),
-          deny: Object.keys(rules).filter(
-            (r) => f.getAll("x" + r)[i] === "deny",
-          ),
-        }));
+      data.assignments = f.getAll("team").map((team, i) => ({
+        team,
+        role: f.getAll("role")[i],
+        until: f.getAll("until")[i],
+        allow: Object.keys(rules).filter(
+          (r) => f.getAll("x" + r)[i] === "allow",
+        ),
+        deny: Object.keys(rules).filter((r) => f.getAll("x" + r)[i] === "deny"),
+      }));
       if (!data.admin && !data.assignments.length)
         throw Error("Adicione uma função ao operador.");
       if (
@@ -741,6 +776,7 @@ document.addEventListener("click", async (e) => {
   if (!b || busy) return;
   let { act, id } = b.dataset;
   try {
+    if (act.startsWith("fin-")) return await financeAction(act.slice(4), id);
     switch (act) {
       case "go":
         route = id;
@@ -819,4 +855,6 @@ window.addEventListener("offline", () => toast("Sem conexão."));
 setInterval(() => {
   if (activeTab && !document.hidden && !busy) load();
 }, 30000);
-init().catch(() => login("Recarregue a página para tentar novamente."));
+window.addEventListener("DOMContentLoaded", () =>
+  init().catch(() => login("Recarregue a página para tentar novamente.")),
+);

@@ -531,3 +531,89 @@ fieldset label {
     font-size: 26px;
   }
 }
+#cash select {
+  max-width: 56vw;
+}
+#sync:empty {
+  display: none;
+}
+#cashRows {
+  max-height: max(180px, calc(100dvh - 460px));
+}
+#cashRows b {
+  white-space: nowrap;
+  font-size: 14px;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: white;
+  border-radius: 16px;
+  margin: 12px 0;
+  overflow: hidden;
+}
+.totals button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  justify-content: start;
+  padding: 12px 10px;
+  background: white;
+  border-radius: 0;
+  font-size: clamp(14px, 3.8vw, 18px);
+  overflow-wrap: anywhere;
+}
+.totals button:first-child {
+  background: var(--green);
+  color: white;
+}
+.totals button:first-child small {
+  color: #edf5e7;
+}
+.totals .on {
+  box-shadow: inset 0 -3px #b28939;
+}
+.loss {
+  color: #aa3524;
+}
+#panel .line b {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#panel .pair label {
+  min-width: 0;
+}
+#panel summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+@media (max-width: 540px) {
+  .totals {
+    grid-template-columns: 1fr 1fr;
+  }
+  .totals button {
+    padding: 7px 12px;
+  }
+  .totals small {
+    font-size: 12px;
+  }
+  #cash .tools button {
+    padding: 8px 10px;
+  }
+  #cash .tools {
+    gap: 5px;
+  }
+  #cashRows {
+    max-height: max(170px, calc(100dvh - 490px));
+  }
+}
+.billsList {
+  max-height: 28dvh;
+  overflow: auto;
+}
+.allocation {
+  margin: 6px 0;
+}
+.allocation[hidden] {
+  display: none;
+}
