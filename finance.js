@@ -685,6 +685,7 @@ async function financeAction(act, id) {
       fin("Contas abertas", "tab", "open") +
         fin("Conferir Pix", "tab", "review") +
         fin("Fechamentos", "tab", "close") +
+        launchBtn("Prestação de contas", "statement") +
         fin("Baixar extrato CSV", "export") +
         fin("Extrato Excel", "report", "xlsx") +
         fin("Extrato PDF", "report", "pdf") +

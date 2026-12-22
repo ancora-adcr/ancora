@@ -226,6 +226,7 @@ function draw() {
         ? (admin ? "Administrador" : "Operador") + " · ADCR Geisel"
         : "Cadastros e controle de acesso") +
       "</p>";
+    if (!home && admin) main += launchBtn("Abertura do caixa", "open");
     if (home)
       main +=
         '<div class="cards">' +
@@ -318,7 +319,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 4.00</footer><nav>' +
+    '<footer class="version">V 5.00</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -821,6 +822,7 @@ document.addEventListener("click", async (e) => {
   if (!b || busy) return;
   let { act, id } = b.dataset;
   try {
+    if (act.startsWith("launch-")) return await launchAction(act.slice(7), id);
     if (act.startsWith("due-")) return await dueAction(act.slice(4), id);
     if (act.startsWith("kit-")) return await kitchenAction(act.slice(4), id);
     if (act.startsWith("fin-")) return await financeAction(act.slice(4), id);

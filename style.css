@@ -741,3 +741,14 @@ fieldset label {
     padding: 7px;
   }
 }
+[hidden] {
+  display: none !important;
+}
+.flowList {
+  max-height: 35dvh;
+  overflow: auto;
+}
+.flowList .row {
+  justify-content: space-between;
+  padding: 5px;
+}

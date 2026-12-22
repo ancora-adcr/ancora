@@ -2,6 +2,12 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://lhsljganbqnerohqicpa.supabase.co wss://lhsljganbqnerohqicpa.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
     <meta
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
@@ -15,16 +21,21 @@
     <link rel="stylesheet" href="style.css" />
     <script
       defer
+      crossorigin="anonymous"
+      integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p"
       src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"
     ></script>
     <script
       defer
+      crossorigin="anonymous"
+      integrity="sha384-uTYyvsSSUZeaPhb5RbKlQa0zY/WpX/QHfvg2mczXyBQOpkWPEDy9lczyp+w7SKXu"
       src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"
     ></script>
     <script defer src="finance.js"></script>
     <script defer src="cantina.js"></script>
     <script defer src="reports.js"></script>
     <script defer src="collections.js"></script>
+    <script defer src="launch.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -63,7 +74,7 @@
             </button>
             <p role="status" id="feedback"></p>
           </form>
-          <footer>ADCR Geisel <span>V 4.00</span></footer>
+          <footer>ADCR Geisel <span>V 5.00</span></footer>
         </section>
       </section>
     </template>
