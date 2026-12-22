@@ -32,6 +32,10 @@ const kinds = {
   sessions: ["Sessões", "", "monitor"],
 };
 const rules = {
+  collect: "Cobranças e contatos",
+  dues: "Gerar mensalidades",
+  waive: "Autorizar isenções",
+  campaign: "Gerir campanhas",
   kitchen: "Cardápio, preparo e entrega",
   counter: "Atender e reservar",
   shift: "Abrir e encerrar cantina",
@@ -95,6 +99,7 @@ function toast(msg, undo) {
   timer = setTimeout(() => (notice.hidden = true), undo ? 15000 : 3500);
 }
 function login(msg = "") {
+  clearCollections();
   stopKitchen(true);
   resetCash();
   epoch++;
@@ -165,6 +170,7 @@ async function load(first = false) {
       (JSON.stringify(next.me) !== JSON.stringify(model.me) ||
         JSON.stringify(next.rights) !== JSON.stringify(model.rights));
     if (changed) {
+      clearCollections();
       stopKitchen(true);
       panel.close();
       panel.innerHTML = "";
@@ -194,6 +200,7 @@ function draw() {
       ...(hasKitchen() ? ["cantina"] : []),
       "person",
       ...(can("finance") ? ["cash"] : []),
+      ...(can("collect") ? ["collect"] : []),
       ...(canManage ? ["account"] : []),
     ].includes(route)
   )
@@ -206,7 +213,8 @@ function draw() {
   );
   let main = "";
   if (route !== "cantina") stopKitchen();
-  if (route === "cantina") main = '<section id="cantina"></section>';
+  if (route === "collect") main = '<section id="collect"></section>';
+  else if (route === "cantina") main = '<section id="cantina"></section>';
   else if (route === "cash") main = ' <section id="cash"></section>';
   else if (route === "home" || route === "settings") {
     const home = route === "home";
@@ -236,6 +244,16 @@ function draw() {
           )
           .join("") +
         "</div>";
+    if (home)
+      main +=
+        '<div id="stats"></div>' +
+        (can("collect")
+          ? admin
+            ? btn(icon("settings-2") + " Gestão", "go", "settings")
+            : canManage
+              ? btn("Contas", "go", "account")
+              : ""
+          : "");
     main +=
       '<div class="list" style="max-height:none;margin-top:16px">' +
       heads
@@ -290,23 +308,34 @@ function draw() {
   }
   root.innerHTML =
     '<div class="shell"><header><div class="brand"><img class="logo" alt=""> <div>Âncora<small>ADCR GEISEL</small></div></div>' +
+    (route !== "home" && can("collect")
+      ? admin
+        ? btn("Gestão", "go", "settings")
+        : canManage
+          ? btn("Contas", "go", "account")
+          : ""
+      : "") +
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 3.00</footer><nav>' +
+    '<footer class="version">V 4.00</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
     (can("view") ? nav("person", "Pessoas", "users") : "") +
-    (admin
-      ? nav("settings", "Gestão", "settings-2")
-      : canManage
-        ? nav("account", "Contas", "key-round")
-        : "") +
+    (can("collect")
+      ? nav("collect", "Cobranças", "calendar-days")
+      : admin
+        ? nav("settings", "Gestão", "settings-2")
+        : canManage
+          ? nav("account", "Contas", "key-round")
+          : "") +
     "</nav></div>";
   $(".logo").src = logo;
   if (route === "cantina") startKitchen();
   if (route === "cash") showCash();
+  if (route === "collect") startCollections();
+  if (route === "home") homeStats();
   if ($("#q")) {
     $("#q").oninput = (e) => {
       filters.q = e.target.value;
@@ -712,8 +741,14 @@ function edit(o) {
     if (k === "role") {
       data.rights = f.getAll("rights");
       if (
+        data.rights.some((r) => ["dues", "campaign", "waive"].includes(r)) &&
+        !data.rights.includes("collect")
+      )
+        data.rights.push("collect");
+      if (
         data.rights.some((r) =>
           [
+            "collect",
             "post",
             "verify",
             "attach",
@@ -786,6 +821,7 @@ document.addEventListener("click", async (e) => {
   if (!b || busy) return;
   let { act, id } = b.dataset;
   try {
+    if (act.startsWith("due-")) return await dueAction(act.slice(4), id);
     if (act.startsWith("kit-")) return await kitchenAction(act.slice(4), id);
     if (act.startsWith("fin-")) return await financeAction(act.slice(4), id);
     switch (act) {

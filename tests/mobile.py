@@ -14,7 +14,7 @@ with sync_playwright() as p:
  page.goto('http://127.0.0.1:8174');page.wait_for_selector('#login')
  page.screenshot(path='/tmp/d.png')
  page.set_viewport_size({'width':390,'height':844});page.screenshot(path='/tmp/m.png')
- page.evaluate("""()=>{admin=true;model={items:[{kind:'person',name:'Caio Alves',id:'p',data:{teams:[]},state:'active'}],me:{data:{admin:true,person:'p'}}};rpc=async(op,row)=>{if(op==='load')return JSON.parse(JSON.stringify(model));if(op==='save')model.items.push({...row,state:'active',id:Math.random().toString()})};draw()}""")
+ page.evaluate("""()=>{homeStats=()=>{};admin=true;model={items:[{kind:'person',name:'Caio Alves',id:'p',data:{teams:[]},state:'active'}],me:{data:{admin:true,person:'p'}}};rpc=async(op,row)=>{if(op==='load')return JSON.parse(JSON.stringify(model));if(op==='save')model.items.push({...row,state:'active',id:Math.random().toString()})};draw()}""")
  def click(t):page.get_by_text(t,exact=True).last.click()
  click('Ministérios');click('Adicionar');page.locator('[name=name]').fill('Mocidade');click('Salvar')
  click('Pessoas');click('Adicionar');page.locator('[name=name]').fill('Ghabriell Oliveira');click('Mocidade');click('Salvar')

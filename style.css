@@ -668,3 +668,76 @@ fieldset label {
     font-size: 11px;
   }
 }
+#collect select {
+  max-width: 55vw;
+}
+#collect .tools {
+  gap: 6px;
+}
+#collect .tools button {
+  padding: 7px 10px;
+}
+#collect .tools label {
+  min-width: 0;
+  flex: 1;
+}
+#rowsD {
+  margin-top: 10px;
+  max-height: max(160px, calc(100dvh - 395px));
+}
+#rowsD b {
+  white-space: nowrap;
+}
+#stats .row {
+  margin: 8px 0;
+  border-radius: 12px;
+}
+.calendarD {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.calendarD > div {
+  background: #f3f5f2;
+  padding: 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.calendarD .paid {
+  background: #e2f5e9;
+}
+.calendarD .late {
+  background: #fce9e1;
+}
+#billD .row {
+  gap: 6px;
+  padding: 8px 0;
+}
+#billD .check {
+  flex: none;
+}
+#partsD .pair {
+  margin-top: 8px;
+}
+#partsD button {
+  flex: 0;
+}
+#msgD:empty {
+  display: none;
+}
+@media (max-width: 420px) {
+  #collect .ktabs button {
+    font-size: 12px;
+    padding: 6px;
+  }
+  #collect .line h2 {
+    font-size: 22px;
+  }
+  #collect .tools button {
+    padding: 6px;
+  }
+  header button {
+    padding: 7px;
+  }
+}

@@ -331,7 +331,8 @@ function postForm(title, html, op, collect, button = "Salvar") {
     if (teamId !== scope) throw Error("Confira o ministério.");
     await cashRpc(op, { ...payload, image, rev, request });
     panel.close();
-    await refreshCash();
+    if (route === "collect") await syncDues();
+    else await refreshCash();
     if (scope === teamId) toast("Registro salvo.");
   });
 }
@@ -390,7 +391,7 @@ function newEntry(type = "in", old = {}) {
     newEntry(e.target.value, data);
   };
 }
-function payment(id) {
+function payment(id, selected = null) {
   const initial = getEntry(id),
     type =
       initial?.details.type ||
@@ -399,6 +400,7 @@ function payment(id) {
         : "out");
   const bills = book.rows.filter(
     (x) =>
+      (!selected || selected.includes(x.id)) &&
       billOpen(x) &&
       x.remaining > x.held &&
       (x.details.type !== "credit" || permits("credit")),
@@ -417,7 +419,7 @@ function payment(id) {
               .join(" · "),
           ),
           x.id,
-          x.id === id ? x.remaining - x.held : "",
+          selected || x.id === id ? x.remaining - x.held : "",
         ) +
         "</div>",
     )
@@ -446,7 +448,11 @@ function payment(id) {
       money(
         "Dinheiro",
         "cash",
-        initial ? initial.remaining - initial.held : "",
+        selected
+          ? bills.reduce((s, x) => s + x.remaining - x.held, 0)
+          : initial
+            ? initial.remaining - initial.held
+            : "",
       ) +
       money("Pix", "pix") +
       "</div>" +
@@ -653,6 +659,17 @@ async function financeAction(act, id) {
   if (act === "detail") return detailsCash(getEntry(id));
   if (act === "pay") return payment(id);
   if (act === "export") return cashExport();
+  if (act === "report") return reportD(id, null, "cash");
+  if (act === "campaigns") {
+    panel.close();
+    clearCollections();
+    scopeD = teamId;
+    tabD = "orders";
+    route = "collect";
+    draw();
+    return;
+  }
+  if (route === "collect" && act === "person") return profileD(id);
   if (act === "receipt") {
     const image = await cashRpc("receipt", { target: id });
     if (image && panel.open)
@@ -669,6 +686,11 @@ async function financeAction(act, id) {
         fin("Conferir Pix", "tab", "review") +
         fin("Fechamentos", "tab", "close") +
         fin("Baixar extrato CSV", "export") +
+        fin("Extrato Excel", "report", "xlsx") +
+        fin("Extrato PDF", "report", "pdf") +
+        (permits("collect")
+          ? fin("Fardamentos e campanhas", "campaigns")
+          : "") +
         (!book.locked && permits("post")
           ? fin("Nova categoria", "category")
           : "") +

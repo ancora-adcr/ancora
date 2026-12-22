@@ -394,6 +394,8 @@ function renderKitchen() {
       kit("Opções", "draftOptions") +
       kit("Revisar · " + price(sumK(d)), "review", "", "primary") +
       "</div>";
+  if (tabK === "end" && kr("finance"))
+    html += kit("Excel", "xlsx") + kit("PDF", "pdf");
   if (tabK === "end" && !z.closed && kr("shift"))
     html += kit("Encerrar cantina", "close", "", "primary");
   box.innerHTML = html;
@@ -646,6 +648,10 @@ async function kitchenAction(act, id) {
   if (act === "join" && cart.drafts[id].pending)
     return toast("Confira o pedido pendente.");
   switch (act) {
+    case "pdf":
+    case "xlsx":
+      if (kr("finance")) return reportD(act, null, "kitchen");
+      return;
     case "open": {
       const date = new Date(Date.now() - 10800000).toISOString().slice(0, 16);
       return kForm(
