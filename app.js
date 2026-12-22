@@ -32,6 +32,9 @@ const kinds = {
   sessions: ["Sessões", "", "monitor"],
 };
 const rules = {
+  kitchen: "Cardápio, preparo e entrega",
+  counter: "Atender e reservar",
+  shift: "Abrir e encerrar cantina",
   finance: "Ver caixa",
   post: "Lançar e receber",
   attach: "Acessar comprovantes",
@@ -92,6 +95,7 @@ function toast(msg, undo) {
   timer = setTimeout(() => (notice.hidden = true), undo ? 15000 : 3500);
 }
 function login(msg = "") {
+  stopKitchen(true);
   resetCash();
   epoch++;
   model = null;
@@ -161,6 +165,7 @@ async function load(first = false) {
       (JSON.stringify(next.me) !== JSON.stringify(model.me) ||
         JSON.stringify(next.rights) !== JSON.stringify(model.rights));
     if (changed) {
+      stopKitchen(true);
       panel.close();
       panel.innerHTML = "";
       route = "home";
@@ -186,6 +191,7 @@ function draw() {
     !admin &&
     ![
       "home",
+      ...(hasKitchen() ? ["cantina"] : []),
       "person",
       ...(can("finance") ? ["cash"] : []),
       ...(canManage ? ["account"] : []),
@@ -199,7 +205,9 @@ function draw() {
       (k === "account" && canManage),
   );
   let main = "";
-  if (route === "cash") main = ' <section id="cash"></section>';
+  if (route !== "cantina") stopKitchen();
+  if (route === "cantina") main = '<section id="cantina"></section>';
+  else if (route === "cash") main = ' <section id="cash"></section>';
   else if (route === "home" || route === "settings") {
     const home = route === "home";
     main =
@@ -285,8 +293,9 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 2.00</footer><nav>' +
+    '<footer class="version">V 3.00</footer><nav>' +
     nav("home", "Início", "house") +
+    (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
     (can("view") ? nav("person", "Pessoas", "users") : "") +
     (admin
@@ -296,6 +305,7 @@ function draw() {
         : "") +
     "</nav></div>";
   $(".logo").src = logo;
+  if (route === "cantina") startKitchen();
   if (route === "cash") showCash();
   if ($("#q")) {
     $("#q").oninput = (e) => {
@@ -776,6 +786,7 @@ document.addEventListener("click", async (e) => {
   if (!b || busy) return;
   let { act, id } = b.dataset;
   try {
+    if (act.startsWith("kit-")) return await kitchenAction(act.slice(4), id);
     if (act.startsWith("fin-")) return await financeAction(act.slice(4), id);
     switch (act) {
       case "go":

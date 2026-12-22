@@ -617,3 +617,54 @@ fieldset label {
 .allocation[hidden] {
   display: none;
 }
+#cantina select {
+  max-width: 48vw;
+}
+#cantina .line {
+  margin-bottom: 8px;
+}
+#cantina .tools button {
+  padding: 8px 10px;
+}
+#cantina .tools {
+  gap: 5px;
+}
+#kStatus:empty {
+  display: none;
+}
+#kStatus {
+  color: #964419;
+}
+#kList {
+  max-height: max(160px, calc(100dvh - 470px));
+  margin: 6px 0;
+}
+#kList .row {
+  padding: 11px;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+#kList button:not(.row) {
+  min-width: 40px;
+  padding: 8px;
+}
+.ktabs button {
+  background: transparent;
+}
+.ktabs .on {
+  background: #115642;
+  color: white;
+}
+@media (max-width: 500px) {
+  #cantina .ktabs button {
+    padding: 5px 3px;
+    font-size: clamp(11px, 3.2vw, 14px);
+    flex: 1;
+  }
+  nav button {
+    min-width: 0;
+    flex: 1;
+    max-width: 20%;
+    font-size: 11px;
+  }
+}
