@@ -677,15 +677,16 @@ async function kitchenAction(act, id) {
     case "shifts":
       return modal(
         "Edições",
-        kdata.shifts
-          .map((s) =>
-            kit(
-              dateK(s.starts) + (s.closed ? " · Encerrada" : " · Aberta"),
-              "choose",
-              s.id,
-            ),
-          )
-          .join("") +
+        (kr("counter") ? launchBtn("Ficha em papel", "paper") : "") +
+          kdata.shifts
+            .map((s) =>
+              kit(
+                dateK(s.starts) + (s.closed ? " · Encerrada" : " · Aberta"),
+                "choose",
+                s.id,
+              ),
+            )
+            .join("") +
           "<small>" +
           esc(z.crew || "") +
           "</small>",

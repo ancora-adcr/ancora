@@ -222,17 +222,18 @@ function dataD(id) {
     Array.from({ length: 2 + categories.length }, (_, i) => i + 3),
   ];
 }
-function reportD(format, id, source = "collections") {
+function reportD(format, id, source = "collections", supplied = null) {
   const [title, headers, rows, cols] =
-    source === "cash"
+    supplied ||
+    (source === "cash"
       ? cashDataD()
       : source === "kitchen"
         ? kitchenDataD()
-        : dataD(id);
+        : dataD(id));
   const total = headers.map((_, i) =>
     i === 0
       ? "Total"
-      : cols.includes(i)
+      : cols?.includes(i)
         ? Math.round(
             sumD(rows, (r) => (typeof r[i] === "number" ? r[i] : 0)) * 100,
           ) / 100
@@ -256,7 +257,7 @@ function reportD(format, id, source = "collections") {
   ];
   if (format === "xlsx") {
     const url = URL.createObjectURL(
-        workbook([heading, headers, ...rows, total]),
+        workbook([heading, headers, ...rows, ...(cols ? [total] : [])]),
       ),
       a = document.createElement("a");
     a.href = url;
@@ -294,7 +295,7 @@ function reportD(format, id, source = "collections") {
       row(headers, "th") +
       "</thead><tbody>" +
       rows.map((r) => row(r, "td")).join("") +
-      row(total, "th") +
+      (cols ? row(total, "th") : "") +
       "</tbody></table>",
   );
   w.document.close();
