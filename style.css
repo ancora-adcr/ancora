@@ -752,3 +752,35 @@ fieldset label {
   justify-content: space-between;
   padding: 5px;
 }
+.login [hidden], #feedback:empty {display:none}
+.cover blockquote {
+  margin: 56px 0 0; max-width: 19em; font: 29px/1.23 Georgia,serif;
+  text-wrap: balance; text-shadow: 0 1px 4px #103f36;
+}
+.cover cite {display:block; margin-top:12px; color:#f4db9d; font:600 13px system-ui}
+.access form {gap:12px; min-width:0}
+.access label {margin:0}
+#passLabel {margin-bottom:-6px}
+#passBox {padding:0 0 0 12px}
+#passBox input {font-size:16px; min-height:44px}
+#reveal,.accessLinks button {background:transparent; color:var(--green); padding:0; min-width:44px}
+#rememberLabel {display:flex; align-items:center; min-height:40px; font-weight:400; margin:-4px 0}
+#remember {width:18px; min-height:18px; accent-color:var(--green); margin:0 4px 0 0}
+.accessLinks {display:flex; justify-content:space-between; gap:6px; margin-top:-6px}
+.accessLinks button {font-size:13px}
+.accessLinks button:hover {text-decoration:underline}
+@media(max-width:760px){
+  .login {grid-template-rows:auto 1fr}
+  .cover {padding:20px 7%; overflow:hidden}
+  .cover blockquote {font-size:20px; margin:18px 0 0}
+  .cover cite {margin-top:7px;font-size:12px}
+  .cover .land {opacity:.25;background-position:center bottom}
+  .access {padding:22px 7% 54px}
+  .access footer {bottom:16px}
+}
+@media(max-height:680px) and (max-width:760px){
+  .cover {padding-block:12px}
+  .cover blockquote {font-size:17px;margin-top:10px}
+  .access form {gap:9px}
+  .access {padding-top:14px}
+}

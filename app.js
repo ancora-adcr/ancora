@@ -3,9 +3,27 @@ const $ = (s) => document.querySelector(s),
   root = $("#root"),
   panel = $("#panel"),
   notice = $("#notice");
+const callback = new URLSearchParams(location.hash.slice(1));
+let settingPassword = callback.has("access_token") &&
+  ["signup", "recovery", "magiclink", "invite"].includes(callback.get("type"));
+const expiredLink = callback.has("error");
+callback.delete("access_token");
+callback.delete("refresh_token");
+const sessionStore = {
+  getItem: k => sessionStorage.getItem(k) ?? localStorage.getItem(k),
+  setItem(k, v) {
+    if (sessionStorage.getItem("ancora-tab") === "1") sessionStorage.setItem(k,v);
+    else localStorage.setItem(k,v);
+  },
+  removeItem(k) {
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(k);
+  },
+};
 const db = window.supabase?.createClient(
   "https://lhsljganbqnerohqicpa.supabase.co",
   "sb_publishable_O3QN6ijHM_i9jnXglbxffQ_Lc_ik0VT",
+  { auth: { storage: sessionStore } },
 );
 const logo = $("[rel=icon]").href,
   esc = (x) =>
@@ -113,29 +131,81 @@ function login(msg = "") {
   root.replaceChildren($("#entry").content.cloneNode(true));
   $(".logo").src = logo;
   icons();
-  $("#feedback").textContent = msg;
-  $("#login").onsubmit = async (e) => {
+  const form = $("#login"), f = $("#feedback"), pass = $("#password"),
+    submit = form.querySelector(".primary"), first = $("#first"), forgot = $("#forgot");
+  let mode;
+  function show(next) {
+    mode = next;
+    const entering = mode === "login", setup = mode === "setup";
+    f.textContent = "";
+    form.querySelector("h2").textContent = {login:"Entrar no Âncora",setup:"Definir senha",first:"Primeiro acesso",forgot:"Recuperar senha"}[mode];
+    submit.textContent = entering ? "Entrar" : setup ? "Salvar e entrar" : "Enviar link";
+    first.textContent = entering ? "Primeiro acesso" : "Voltar";
+    forgot.hidden = !entering;
+    $("#rememberLabel").hidden = !entering;
+    $("#mailLabel").hidden = form.email.disabled = setup;
+    $("#passBox").hidden = $("#passLabel").hidden = pass.disabled = !entering && !setup;
+    $("#passLabel").textContent = setup ? "Nova senha" : "Senha";
+    pass.autocomplete = setup ? "new-password" : "current-password";
+    pass.minLength = setup ? 8 : 1;
+    pass.placeholder = setup ? "Mínimo de 8 caracteres" : "";
+    pass.value = "";
+    reveal(false);
+  }
+  function reveal(visible) {
+    pass.type = visible ? "text" : "password";
+    $("#reveal").setAttribute("aria-label",visible ? "Ocultar senha" : "Mostrar senha");
+    $("#reveal").innerHTML = icon(visible ? "eye-off" : "eye");
+    icons();
+  }
+  $("#reveal").onclick = () => reveal(pass.type === "password");
+  first.onclick = async () => {
+    if (mode === "setup") {
+      await db.auth.signOut({scope:"local"});
+      settingPassword = false;
+    }
+    show(mode === "login" ? "first" : "login");
+  };
+  forgot.onclick = () => show("forgot");
+  show(settingPassword ? "setup" : "login");
+  f.textContent = msg;
+  form.onsubmit = async e => {
     e.preventDefault();
-    const form = e.target,
-      b = form.querySelector("button"),
-      f = $("#feedback");
-    b.disabled = true;
-    f.textContent = "Enviando…";
+    if (submit.disabled || !db) return;
+    const email = form.email.value.trim(), password = pass.value;
+    const redirectTo = location.origin + location.pathname;
+    submit.disabled = first.disabled = forgot.disabled = true;
+    f.className = "";
+    f.textContent = "Aguarde…";
     try {
-      const { error } = await db.auth.signInWithOtp({
-        email: form.email.value.trim(),
-        options: { emailRedirectTo: location.origin + location.pathname },
-      });
-      if (error) throw error;
-      f.className = "";
-      f.textContent = "Verifique seu e-mail e abra o link neste aparelho.";
-      b.textContent = "Reenviar link";
-    } catch {
+      if (mode === "login") {
+        if ($("#remember").checked) sessionStorage.removeItem("ancora-tab");
+        else sessionStorage.setItem("ancora-tab","1");
+        const {error} = await db.auth.signInWithPassword({email,password});
+        if (error) throw error;
+        pass.value = "";
+      } else if (mode === "setup") {
+        const {error} = await db.auth.updateUser({password});
+        if (error) throw error;
+        pass.value = "";
+        settingPassword = false;
+        await load(true);
+      } else {
+        const {error} = mode === "first"
+          ? await db.auth.signInWithOtp({email,options:{emailRedirectTo:redirectTo}})
+          : await db.auth.resetPasswordForEmail(email,{redirectTo});
+        if (error) throw error;
+        f.textContent = "Confira seu e-mail para definir a senha.";
+      }
+    } catch (err) {
       f.className = "error";
-      f.textContent =
-        "Não foi possível enviar. Confira a conexão e tente novamente em instantes.";
+      f.textContent = err.status === 429 ? "Aguarde um pouco e tente novamente." :
+        err.code === "invalid_credentials" ? "E-mail ou senha incorretos." :
+        err.code === "email_not_confirmed" ? "Confirme o e-mail em Primeiro acesso." :
+        mode === "setup" ? "Não foi possível salvar. Tente outra senha ou solicite um novo link." :
+        "Não foi possível continuar. Tente novamente.";
     } finally {
-      b.disabled = false;
+      submit.disabled = first.disabled = forgot.disabled = false;
     }
   };
 }
@@ -319,7 +389,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.00</footer><nav>' +
+    '<footer class="version">V 5.01</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -884,10 +954,30 @@ async function init() {
   let {
     data: { session },
   } = await db.auth.getSession();
-  if (session) await load(true);
-  else login();
+  if (expiredLink) history.replaceState(null, "", location.pathname);
+  if (!session || expiredLink) {
+    settingPassword = false;
+    login(expiredLink ? "Link inválido ou vencido. Solicite outro." : "");
+  } else if (settingPassword) {
+    try {
+      await rpc("hello",{device:navigator.userAgent.slice(-100)});
+      login();
+    } catch {
+      settingPassword = false;
+      login("Acesso indisponível. Consulte a administração.");
+    }
+  } else {
+    changes = session.user.id;
+    await load(true);
+  }
   db.auth.onAuthStateChange((event, s) => {
-    if (event === "SIGNED_OUT" && !$("#login")) login();
+    if (event === "SIGNED_OUT") {
+      const reset = settingPassword;
+      settingPassword = false;
+      changes = null;
+      if (reset || !$("#login")) login();
+    }
+    if (settingPassword) return;
     if (event === "SIGNED_IN" && s && (!model || s.user.id !== changes)) {
       changes = s.user.id;
       setTimeout(() => load(true), 0);
