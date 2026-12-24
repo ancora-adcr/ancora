@@ -55,8 +55,7 @@ const money = (title, key, v = "", required = false) =>
 const fin = (title, act, id = "", cls = "") =>
   btn(title, "fin-" + act, id, cls);
 const permits = (r) => admin || model?.rights?.[teamId]?.includes(r);
-const peopleCash = () =>
-  list("person").filter((p) => p.data.teams?.includes(teamId));
+const peopleCash = () => list("person").filter((p) => associated(p, teamId));
 const getEntry = (id) => book.rows.find((x) => x.id === id);
 const titleCash = (x) =>
   x.details.note ||

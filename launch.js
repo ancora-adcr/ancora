@@ -28,8 +28,7 @@ function openingRows(text, team) {
     const match = who
       ? list("person").filter(
           (o) =>
-            o.data.teams?.includes(team) &&
-            (o.id === who || norm(o.name) === norm(who)),
+            associated(o, team) && (o.id === who || norm(o.name) === norm(who)),
         )
       : [];
     if (who && match.length !== 1)

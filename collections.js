@@ -9,11 +9,11 @@ let scopeD,
 const monthsD = "Jan Fev Mar Abr Mai Jun Jul Ago Set Out Nov Dez".split(" ");
 const dueBtn = (s, act, id = "", c = "") => btn(s, "due-" + act, id, c);
 const hasD = (r, t = scopeD) => admin || model.rights?.[t]?.includes(r);
-const membersD = () =>
-  list("person").filter((p) => p.data.teams?.includes(scopeD));
+const membersD = () => list("person").filter((p) => associated(p, scopeD));
 const todayD = () => day(Date.now());
 const sumD = (rows, f) => rows.reduce((v, x) => v + (f(x) || 0), 0);
 const stagesD = {
+  unknown: "Não informada",
   ordered: "Encomendado",
   ready: "A retirar",
   delivered: "Entregue",
@@ -25,6 +25,7 @@ const partsD = (i) =>
     .filter(Boolean);
 function clearCollections() {
   revD++;
+  yearD = Number(todayD().slice(0, 4));
   scopeD = ds = campaignD = null;
   filterD = {};
   tabD = "list";
@@ -187,7 +188,7 @@ const statusD = (x) =>
               : "Aberto";
 function groupsD() {
   const people = new Map(
-    membersD().map((m) => [m.id, { id: m.id, name: m.name, rows: [] }]),
+    membersD().map((m) => [m.id, { id: m.id, name: label(m.id), rows: [] }]),
   );
   for (const x of ds.cash.rows) {
     if (x.op !== "bill" || x.details.type !== "in" || x.status === "reverse")
@@ -201,22 +202,24 @@ function groupsD() {
       });
     people.get(id).rows.push(x);
   }
-  return [...people.values()].map((p) => {
-    const last = ds.contacts.find((c) => c.info.member === p.id),
-      late = p.rows.filter(overdueD),
-      earliest = late.map((x) => x.details.due).sort()[0];
-    return {
-      ...p,
-      last,
-      earliest,
-      review: p.rows.some((x) => ds.proof.has(x.id)),
-      amount: sumD(p.rows, (x) => x.remaining),
-      late: sumD(late, (x) => x.remaining - x.held),
-      months: p.rows.filter(
-        (x) => x.remaining && ds.link.get(x.id)?.slot.length === 7,
-      ).length,
-    };
-  });
+  return [...people.values()]
+    .filter((p) => p.rows.length)
+    .map((p) => {
+      const last = ds.contacts.find((c) => c.info.member === p.id),
+        late = p.rows.filter(overdueD),
+        earliest = late.map((x) => x.details.due).sort()[0];
+      return {
+        ...p,
+        last,
+        earliest,
+        review: p.rows.some((x) => ds.proof.has(x.id)),
+        amount: sumD(p.rows, (x) => x.remaining),
+        late: sumD(late, (x) => x.remaining - x.held),
+        months: p.rows.filter(
+          (x) => x.remaining && ds.link.get(x.id)?.slot.length === 7,
+        ).length,
+      };
+    });
 }
 function selectedD() {
   const f = filterD;
@@ -270,10 +273,86 @@ function monthRows(id) {
     };
   });
 }
-const annualD = () =>
-  membersD().filter((p) =>
-    soft(p.name + " " + (p.data.nick || "")).includes(soft(filterD.q)),
+const annualSlots = () =>
+  ds.months.filter(
+    (r) =>
+      /^\d{4}-\d{2}$/.test(r.slot) &&
+      r.status !== "outside" &&
+      (r.status === "exempt" ||
+        (ds.index.has(r.bill) && ds.index.get(r.bill).status !== "reverse")),
   );
+const yearsD = () =>
+  [...new Set(annualSlots().map((r) => Number(r.slot.slice(0, 4))))].sort(
+    (a, b) => b - a,
+  );
+const enrolledD = () =>
+  new Set(
+    annualSlots()
+      .filter((r) => r.slot.startsWith(yearD + "-"))
+      .map((r) => r.member),
+  );
+const annualD = () =>
+  [...enrolledD()]
+    .map((id) => ({ id, name: label(id) }))
+    .filter((p) =>
+      soft(p.name + " " + (find(p.id)?.data.nick || "")).includes(
+        soft(filterD.q),
+      ),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+const eligibleD = () =>
+  list("person").filter((p) => p.data.teams?.includes(scopeD));
+function annualPrice() {
+  const r = annualSlots().find((r) => r.slot.startsWith(yearD + "-") && r.bill);
+  return ds.index.get(r?.bill)?.details.amount || "";
+}
+function newYearD() {
+  const choices = eligibleD();
+  dForm(
+    "Adicionar ano",
+    input(
+      "Ano",
+      "year",
+      Math.max(Number(todayD().slice(0, 4)), (yearsD()[0] || 0) + 1),
+      'type="number" min="1900" max="2200" required',
+    ) +
+      money("Mensalidade", "amount", "", true) +
+      input(
+        "Dia do vencimento",
+        "day",
+        31,
+        'type="number" min="1" max="31" required',
+      ) +
+      "<fieldset><legend>Janeiro a dezembro</legend>" +
+      check("Todos", "allYears", "yes", false) +
+      choices
+        .map((p) => check(label(p.id), "annualPerson", p.id, false))
+        .join("") +
+      '</fieldset><b id="annualTotal"></b>',
+    "annual",
+    (f) => {
+      const year = Number(f.get("year")),
+        participants = f.getAll("annualPerson");
+      if (yearsD().includes(year)) throw Error("Ano já cadastrado.");
+      if (!participants.length) throw Error("Selecione os participantes.");
+      return {
+        year,
+        day: Number(f.get("day")),
+        amount: cents(f.get("amount")),
+        participants,
+      };
+    },
+  );
+  const all = panel.querySelector("[name=allYears]"),
+    boxes = [...panel.querySelectorAll("[name=annualPerson]")];
+  panel.querySelector("form").addEventListener("input", (e) => {
+    if (e.target === all) boxes.forEach((b) => (b.checked = all.checked));
+    all.checked = boxes.every((b) => b.checked);
+    const n = boxes.filter((b) => b.checked).length;
+    $("#annualTotal").textContent =
+      n + " participantes · " + 12 * n + " mensalidades";
+  });
+}
 function activeCampaign() {
   return ds.campaigns.find((x) => x.id === campaignD);
 }
@@ -293,20 +372,47 @@ function renderD() {
     tab("Mensalidades", "months") +
     tab("Campanhas", "orders") +
     "</div>";
-  if (tabD === "months")
-    html +=
-      '<div class="line">' +
-      dueBtn("‹ Ano", "prev") +
-      "<b>" +
-      yearD +
-      "</b>" +
-      dueBtn("Ano ›", "next") +
-      "</div>";
-  if (tabD === "orders") {
-    campaignD = activeCampaign()?.id || ds.campaigns[0]?.id;
+  if (tabD === "months") {
+    const years = yearsD();
+    if (!years.includes(yearD)) yearD = years[0] || null;
+    const add = hasD("dues") && hasD("post"),
+      enrolled = enrolledD();
     html +=
       '<div class="tools">' +
-      (campaignD ? select("", "planD", ds.campaigns, campaignD) : "") +
+      (years.length > 1
+        ? select(
+            "Ano",
+            "annualYear",
+            years.map((y) => ({ id: String(y), name: String(y) })),
+            String(yearD),
+          )
+        : yearD
+          ? "<b>" + yearD + "</b>"
+          : "<small>Nenhum ano cadastrado</small>") +
+      (add && eligibleD().length ? dueBtn("+ Ano", "annual") : "") +
+      (add && yearD && eligibleD().some((p) => !enrolled.has(p.id))
+        ? dueBtn("+ Pessoa", "join")
+        : "") +
+      "</div>";
+  }
+  if (tabD === "orders") {
+    campaignD =
+      activeCampaign()?.id ||
+      ds.campaigns.find((x) => !x.closed)?.id ||
+      ds.campaigns[0]?.id;
+    html +=
+      '<div class="tools">' +
+      (campaignD
+        ? select(
+            "",
+            "planD",
+            ds.campaigns.map((c) => ({
+              ...c,
+              name: c.name + (c.closed ? " · Encerrada" : ""),
+            })),
+            campaignD,
+          )
+        : "") +
       (hasD("campaign") ? dueBtn("+ Campanha", "plan") : "") +
       "</div>";
     const c = activeCampaign();
@@ -318,7 +424,10 @@ function renderD() {
         price(sumD(c.plan, (l) => l.amount)) +
         "</span>" +
         dueBtn("Detalhes", "info") +
-        (hasD("campaign") && hasD("post")
+        (hasD("campaign")
+          ? dueBtn(c.closed ? "Reabrir" : "Encerrar", "closePlan")
+          : "") +
+        (!c.closed && hasD("campaign") && hasD("post")
           ? dueBtn("+ Pessoa", "enroll", "", "primary")
           : "") +
         "</div>";
@@ -337,7 +446,9 @@ function renderD() {
           filterD.status || filterD.delivery ? "Filtros •" : "Filtros",
           "filter",
         )) +
-    dueBtn("Exportar", "export") +
+    ((tabD === "months" && !yearD) || (tabD === "orders" && !activeCampaign())
+      ? ""
+      : dueBtn("Exportar", "export")) +
     '</div><small id="totD"></small><div class="list" id="rowsD"></div>';
   const old = $("#rowsD")?.scrollTop || 0;
   $("#viewD").innerHTML = html;
@@ -345,6 +456,15 @@ function renderD() {
     filterD.q = e.target.value;
     drawD();
   };
+  const yy = $("[name=annualYear]");
+  if (yy) {
+    yy.options[0].remove();
+    yy.onchange = () => {
+      yearD = Number(yy.value);
+      filterD = {};
+      renderD();
+    };
+  }
   const s = $("[name=planD]");
   if (s) {
     s.options[0].remove();
@@ -387,17 +507,21 @@ function drawD() {
           p.name,
           [
             p.earliest
-              ? "Desde " + dateBR(p.earliest)
+              ? price(p.late) + " vencidos desde " + dateBR(p.earliest)
               : p.amount
                 ? "Em aberto"
                 : "Em dia",
             p.months ? p.months + " mens." : "",
             p.review ? "Conferir Pix" : "",
-            p.last ? "Contato " + dateBR(day(p.last.at)) : "",
+            p.last
+              ? p.last.info.historical
+                ? "Contato anterior"
+                : "Contato " + dateBR(day(p.last.at))
+              : "",
           ]
             .filter(Boolean)
             .join(" · "),
-          price(p.late || p.amount),
+          price(p.amount),
           "person",
           p.id,
           p.late,
@@ -431,7 +555,7 @@ function drawD() {
       sumD(list, (o) => o.qty) +
       " unidades · " +
       sumD(
-        list.filter((o) => o.delivery !== "delivered"),
+        list.filter((o) => ["ready", "ordered"].includes(o.delivery)),
         (o) => o.qty,
       ) +
       " a entregar";
@@ -439,7 +563,11 @@ function drawD() {
       .map((o) =>
         row(
           label(o.member),
-          o.qty + " × " + (o.size || "único") + " · " + stagesD[o.delivery],
+          o.qty +
+            " × " +
+            (o.size || "Sem tamanho") +
+            " · " +
+            stagesD[o.delivery],
           price(sumD(partsD(o.id), (x) => x.remaining)),
           "order",
           o.id,
@@ -458,6 +586,10 @@ function dForm(title, html, op, collect) {
     const payload = await collect(f);
     if (t !== scopeD) throw Error("Confira o ministério.");
     await callD(op, { ...payload, request, rev });
+    if (op === "annual") {
+      yearD = payload.year;
+      filterD = {};
+    }
     panel.close();
     await syncDues();
     toast("Registro salvo.");
@@ -525,7 +657,7 @@ function setupD(id) {
       '<div class="calendarD">' +
       monthsD.map((m, i) => check(m, "month", i + 1, false)).join("") +
       "</div>" +
-      money("Mensalidade", "amount", yearD === 2026 ? 700 : "") +
+      money("Mensalidade", "amount", annualPrice()) +
       input("Dia do vencimento", "day", "", 'type="number" min="1" max="31"') +
       select("Responsável", "payer", membersD(), id, "Selecione", true) +
       input("Motivo da alteração", "note"),
@@ -535,17 +667,17 @@ function setupD(id) {
         value = cents(f.get("amount")),
         d = Number(f.get("day"));
       if (charging && (!d || !value)) throw Error("Informe o valor e o dia.");
-      const plan = f
-        .getAll("month")
-        .map((m) => ({
-          amount: value,
-          due:
-            yearD +
-            "-" +
-            m.padStart(2, "0") +
-            "-" +
-            String(d || 1).padStart(2, "0"),
-        }));
+      const plan = f.getAll("month").map((m) => ({
+        amount: value,
+        due:
+          yearD +
+          "-" +
+          m.padStart(2, "0") +
+          "-" +
+          String(
+            Math.min(d || 1, new Date(yearD, Number(m), 0).getDate()),
+          ).padStart(2, "0"),
+      }));
       return {
         member: id,
         payer: f.get("payer"),
@@ -600,7 +732,10 @@ function profileD(id) {
   const contacts = ds.contacts.filter((c) => c.info.member === id);
   modal(
     p.name,
-    "<b>" +
+    (phoneSummary(find(id))
+      ? "<small>" + phoneSummary(find(id)) + "</small>"
+      : "") +
+      "<b>" +
       price(p.amount) +
       " em aberto · " +
       price(p.late) +
@@ -621,7 +756,7 @@ function profileD(id) {
             "<small>" +
             esc(
               [
-                dateBR(day(c.at)),
+                c.info.historical ? "Histórico" : dateBR(day(c.at)),
                 c.info.note,
                 c.info.follow ? "Retorno " + dateBR(c.info.follow) : "",
                 c.info.promise ? "Promessa " + dateBR(c.info.promise) : "",
@@ -636,6 +771,7 @@ function profileD(id) {
   );
 }
 function planD() {
+  const current = Number(todayD().slice(0, 4));
   const templates = {
     local: [
       ["07-07", 1500],
@@ -660,8 +796,8 @@ function planD() {
       "Modelo de parcelas",
       "template",
       opts({
-        local: "Fardamento local 2026",
-        congress: "Fardamento congresso 2026",
+        local: "Fardamento local",
+        congress: "Fardamento congresso",
       }),
       "",
       "Personalizado",
@@ -697,9 +833,12 @@ function planD() {
   };
   $("[name=template]").onchange = (e) => {
     const list = templates[e.target.value];
-    $("[name=name]").value = list ? e.target.selectedOptions[0].text : "";
+    let yr = current;
+    const base = e.target.selectedOptions[0].text;
+    while (ds.campaigns.some((c) => c.name === base + " " + yr)) yr++;
+    $("[name=name]").value = list ? base + " " + yr : "";
     $("#partsD").innerHTML = list
-      ? list.map(([d, v]) => add("2026-" + d, v)).join("")
+      ? list.map(([d, v]) => add(yr + "-" + d, v)).join("")
       : add();
   };
 }
@@ -728,10 +867,37 @@ async function dueAction(act, id) {
       tabD = id;
       filterD = {};
       break;
-    case "prev":
-    case "next":
-      yearD = Math.min(2200, Math.max(1900, yearD + (act === "prev" ? -1 : 1)));
-      break;
+    case "annual":
+      return newYearD();
+    case "join": {
+      const enrolled = enrolledD();
+      return modal(
+        "Adicionar participante",
+        select(
+          "Pessoa",
+          "who",
+          eligibleD().filter((p) => !enrolled.has(p.id)),
+          "",
+          "Selecione",
+          true,
+        ),
+        "Continuar",
+        (f) => {
+          panel.close();
+          setupD(f.get("who"));
+        },
+      );
+    }
+    case "closePlan":
+      if (c && confirm((c.closed ? "Reabrir " : "Encerrar ") + c.name + "?")) {
+        await callD("closePlan", {
+          request: crypto.randomUUID(),
+          rev: ds.rev,
+          id: c.id,
+        });
+        await syncDues();
+      }
+      return;
     case "filter":
       return modal(
         "Filtros",
@@ -884,7 +1050,7 @@ async function dueAction(act, id) {
           [...new Set(list.map((o) => o.size))]
             .map(
               (s) =>
-                esc(s || "Único") +
+                esc(s || "Sem tamanho") +
                 " · " +
                 sumD(
                   list.filter((o) => o.size === s),
@@ -925,7 +1091,11 @@ async function dueAction(act, id) {
           select(
             "Entrega",
             "delivery",
-            opts(stagesD),
+            opts(
+              Object.fromEntries(
+                Object.entries(stagesD).filter(([k]) => k !== "unknown"),
+              ),
+            ),
             o.delivery,
             "Selecione",
             true,

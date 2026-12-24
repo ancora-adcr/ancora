@@ -4,16 +4,18 @@ const $ = (s) => document.querySelector(s),
   panel = $("#panel"),
   notice = $("#notice");
 const callback = new URLSearchParams(location.hash.slice(1));
-let settingPassword = callback.has("access_token") &&
+let settingPassword =
+  callback.has("access_token") &&
   ["signup", "recovery", "magiclink", "invite"].includes(callback.get("type"));
 const expiredLink = callback.has("error");
 callback.delete("access_token");
 callback.delete("refresh_token");
 const sessionStore = {
-  getItem: k => sessionStorage.getItem(k) ?? localStorage.getItem(k),
+  getItem: (k) => sessionStorage.getItem(k) ?? localStorage.getItem(k),
   setItem(k, v) {
-    if (sessionStorage.getItem("ancora-tab") === "1") sessionStorage.setItem(k,v);
-    else localStorage.setItem(k,v);
+    if (sessionStorage.getItem("ancora-tab") === "1")
+      sessionStorage.setItem(k, v);
+    else localStorage.setItem(k, v);
   },
   removeItem(k) {
     sessionStorage.removeItem(k);
@@ -91,8 +93,152 @@ let model,
 const list = (k) =>
     model.items.filter((o) => o.kind === k && o.state === "active"),
   find = (id) => model.items.find((o) => o.id === id),
-  label = (id) => find(id)?.name || "—";
-const short = (o) => o.data.nick || o.name.split(/\s+/).slice(0, 2).join(" ");
+  label = (id) => displayPerson(find(id)) || "—";
+function displayPerson(o, compact = false) {
+  if (o?.kind !== "person") return o?.name;
+  const title = find(o.data.bond)?.data.prefix;
+  const name = compact
+    ? o.data.nick || o.name.split(/\s+/).slice(0, 2).join(" ")
+    : o.name;
+  const duplicate = list("person").some(
+    (x) => x.id !== o.id && soft(x.name) === soft(o.name),
+  );
+  const hint =
+    duplicate && !title
+      ? o.data.nick ||
+        o.data.distinction ||
+        o.data.teams
+          ?.map((t) => find(t)?.name)
+          .filter(Boolean)
+          .join(", ") ||
+        "Sem ministério"
+      : "";
+  return (
+    [title, name].filter(Boolean).join(" ") +
+    (hint && hint !== name ? " · " + hint : "")
+  );
+}
+const short = (o) => displayPerson(o, true);
+const associated = (o, t) =>
+  o.data.teams?.includes(t) || o.data.financial?.includes(t);
+function phones(o) {
+  return (
+    o?.data.contacts ?? (o?.data.contact ? [{ phone: o.data.contact }] : [])
+  );
+}
+function phoneSummary(o) {
+  return phones(o)
+    .map((c) =>
+      [
+        c.phone,
+        c.whatsapp ? "WhatsApp" : "",
+        find(c.owner)?.name || c.holder,
+        c.relation,
+        c.note,
+      ]
+        .filter(Boolean)
+        .map(esc)
+        .join(" · "),
+    )
+    .join("<br>");
+}
+function phoneRow(c = {}, id) {
+  const third = !!(c.third || c.owner || c.holder);
+  return (
+    '<fieldset class="phoneRow">' +
+    input("Telefone", "phone", c.phone, 'type="tel" maxlength="40"') +
+    '<div class="line"><label class="check"><input type="radio" name="mainPhone" ' +
+    (c.primary ? "checked" : "") +
+    ">Principal</label>" +
+    check("WhatsApp", "whatsapp", "1", c.whatsapp) +
+    "</div>" +
+    check("Telefone de outra pessoa", "third", "1", third) +
+    '<div class="stack holderFields" ' +
+    (third ? "" : "hidden") +
+    ">" +
+    select(
+      "Titular cadastrado",
+      "owner",
+      list("person").filter((p) => p.id !== id),
+      c.owner,
+      "Informar nome",
+    ) +
+    input("Nome do titular", "holder", c.holder) +
+    input("Parentesco ou relação", "relation", c.relation) +
+    "</div>" +
+    input("Observação do contato", "phoneNote", c.note) +
+    '<button type="button" class="dropPhone">Remover telefone</button></fieldset>'
+  );
+}
+function wirePhones(id) {
+  const box = $("#phones");
+  function sync(row) {
+    const field = (n) => row.querySelector('[name="' + n + '"]');
+    row.querySelector(".holderFields").hidden = !field("third").checked;
+    field("holder").closest("label").hidden = !!field("owner").value;
+  }
+  box.querySelectorAll(".phoneRow").forEach(sync);
+  box.onchange = (e) => sync(e.target.closest("fieldset"));
+  box.onclick = (e) => {
+    if (e.target.closest(".dropPhone")) {
+      const row = e.target.closest("fieldset"),
+        next = row.nextSibling,
+        primary = row.querySelector("[name=mainPhone]").checked;
+      row.remove();
+      const undo = document.createElement("button");
+      undo.type = "button";
+      undo.textContent = "Desfazer remoção";
+      box.after(undo);
+      undo.onclick = () => {
+        box.insertBefore(row, next?.parentNode === box ? next : null);
+        if (primary) row.querySelector("[name=mainPhone]").checked = true;
+        undo.remove();
+      };
+      setTimeout(() => undo.remove(), 15000);
+      if (!box.querySelector(":checked[name=mainPhone]")) {
+        const first = box.querySelector("[name=mainPhone]");
+        if (first) first.checked = true;
+      }
+    }
+  };
+  $("#morePhones").onclick = () => {
+    box.insertAdjacentHTML(
+      "beforeend",
+      phoneRow({ primary: !box.children.length }, id),
+    );
+    box.lastElementChild.querySelector("input").focus();
+  };
+}
+function readPhones() {
+  const rows = [];
+  for (const row of document.querySelectorAll("#phones .phoneRow")) {
+    const field = (n) => row.querySelector('[name="' + n + '"]'),
+      val = (n) => field(n).value.trim();
+    const third = field("third").checked,
+      owner = third ? val("owner") : "",
+      holder = third ? find(owner)?.name || val("holder") : "";
+    if (
+      !val("phone") &&
+      !third &&
+      !val("phoneNote") &&
+      !field("whatsapp").checked
+    )
+      continue;
+    if (!val("phone") || (third && !holder))
+      throw Error("Confira o telefone e o titular.");
+    rows.push({
+      phone: val("phone"),
+      primary: field("mainPhone").checked,
+      third,
+      owner,
+      holder,
+      relation: third ? val("relation") : "",
+      whatsapp: field("whatsapp").checked,
+      note: val("phoneNote"),
+    });
+  }
+  return rows.sort((a, b) => Number(b.primary) - Number(a.primary));
+}
 const can = (r) =>
   admin || Object.values(model.rights || {}).some((v) => v.includes(r));
 const btn = (text, act, id = "", cls = "") =>
@@ -131,20 +277,37 @@ function login(msg = "") {
   root.replaceChildren($("#entry").content.cloneNode(true));
   $(".logo").src = logo;
   icons();
-  const form = $("#login"), f = $("#feedback"), pass = $("#password"),
-    submit = form.querySelector(".primary"), first = $("#first"), forgot = $("#forgot");
+  const form = $("#login"),
+    f = $("#feedback"),
+    pass = $("#password"),
+    submit = form.querySelector(".primary"),
+    first = $("#first"),
+    forgot = $("#forgot");
   let mode;
   function show(next) {
     mode = next;
-    const entering = mode === "login", setup = mode === "setup";
+    const entering = mode === "login",
+      setup = mode === "setup";
     f.textContent = "";
-    form.querySelector("h2").textContent = {login:"Entrar no Âncora",setup:"Definir senha",first:"Primeiro acesso",forgot:"Recuperar senha"}[mode];
-    submit.textContent = entering ? "Entrar" : setup ? "Salvar e entrar" : "Enviar link";
+    form.querySelector("h2").textContent = {
+      login: "Entrar no Âncora",
+      setup: "Definir senha",
+      first: "Primeiro acesso",
+      forgot: "Recuperar senha",
+    }[mode];
+    submit.textContent = entering
+      ? "Entrar"
+      : setup
+        ? "Salvar e entrar"
+        : "Enviar link";
     first.textContent = entering ? "Primeiro acesso" : "Voltar";
     forgot.hidden = !entering;
     $("#rememberLabel").hidden = !entering;
     $("#mailLabel").hidden = form.email.disabled = setup;
-    $("#passBox").hidden = $("#passLabel").hidden = pass.disabled = !entering && !setup;
+    $("#passBox").hidden =
+      $("#passLabel").hidden =
+      pass.disabled =
+        !entering && !setup;
     $("#passLabel").textContent = setup ? "Nova senha" : "Senha";
     pass.autocomplete = setup ? "new-password" : "current-password";
     pass.minLength = setup ? 8 : 1;
@@ -154,14 +317,17 @@ function login(msg = "") {
   }
   function reveal(visible) {
     pass.type = visible ? "text" : "password";
-    $("#reveal").setAttribute("aria-label",visible ? "Ocultar senha" : "Mostrar senha");
+    $("#reveal").setAttribute(
+      "aria-label",
+      visible ? "Ocultar senha" : "Mostrar senha",
+    );
     $("#reveal").innerHTML = icon(visible ? "eye-off" : "eye");
     icons();
   }
   $("#reveal").onclick = () => reveal(pass.type === "password");
   first.onclick = async () => {
     if (mode === "setup") {
-      await db.auth.signOut({scope:"local"});
+      await db.auth.signOut({ scope: "local" });
       settingPassword = false;
     }
     show(mode === "login" ? "first" : "login");
@@ -169,10 +335,11 @@ function login(msg = "") {
   forgot.onclick = () => show("forgot");
   show(settingPassword ? "setup" : "login");
   f.textContent = msg;
-  form.onsubmit = async e => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     if (submit.disabled || !db) return;
-    const email = form.email.value.trim(), password = pass.value;
+    const email = form.email.value.trim(),
+      password = pass.value;
     const redirectTo = location.origin + location.pathname;
     submit.disabled = first.disabled = forgot.disabled = true;
     f.className = "";
@@ -180,30 +347,39 @@ function login(msg = "") {
     try {
       if (mode === "login") {
         if ($("#remember").checked) sessionStorage.removeItem("ancora-tab");
-        else sessionStorage.setItem("ancora-tab","1");
-        const {error} = await db.auth.signInWithPassword({email,password});
+        else sessionStorage.setItem("ancora-tab", "1");
+        const { error } = await db.auth.signInWithPassword({ email, password });
         if (error) throw error;
         pass.value = "";
       } else if (mode === "setup") {
-        const {error} = await db.auth.updateUser({password});
+        const { error } = await db.auth.updateUser({ password });
         if (error) throw error;
         pass.value = "";
         settingPassword = false;
         await load(true);
       } else {
-        const {error} = mode === "first"
-          ? await db.auth.signInWithOtp({email,options:{emailRedirectTo:redirectTo}})
-          : await db.auth.resetPasswordForEmail(email,{redirectTo});
+        const { error } =
+          mode === "first"
+            ? await db.auth.signInWithOtp({
+                email,
+                options: { emailRedirectTo: redirectTo },
+              })
+            : await db.auth.resetPasswordForEmail(email, { redirectTo });
         if (error) throw error;
         f.textContent = "Confira seu e-mail para definir a senha.";
       }
     } catch (err) {
       f.className = "error";
-      f.textContent = err.status === 429 ? "Aguarde um pouco e tente novamente." :
-        err.code === "invalid_credentials" ? "E-mail ou senha incorretos." :
-        err.code === "email_not_confirmed" ? "Confirme o e-mail em Primeiro acesso." :
-        mode === "setup" ? "Não foi possível salvar. Tente outra senha ou solicite um novo link." :
-        "Não foi possível continuar. Tente novamente.";
+      f.textContent =
+        err.status === 429
+          ? "Aguarde um pouco e tente novamente."
+          : err.code === "invalid_credentials"
+            ? "E-mail ou senha incorretos."
+            : err.code === "email_not_confirmed"
+              ? "Confirme o e-mail em Primeiro acesso."
+              : mode === "setup"
+                ? "Não foi possível salvar. Tente outra senha ou solicite um novo link."
+                : "Não foi possível continuar. Tente novamente.";
     } finally {
       submit.disabled = first.disabled = forgot.disabled = false;
     }
@@ -389,7 +565,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.02</footer><nav>' +
+    '<footer class="version">V 5.03</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -483,7 +659,7 @@ function rows() {
           .join(" · "),
         team: d.code,
         role: (d.rights || []).map((r) => rules[r]).join(", "),
-        bond: "",
+        bond: d.prefix || "",
         account:
           (d.admin ? "Administrador" : "Operador") + " · " + label(d.person),
       }[route];
@@ -605,7 +781,7 @@ const select = (cap, n, arr, val, empty = "Selecione", req = false) =>
         '" ' +
         (val === o.id ? "selected" : "") +
         ">" +
-        esc(o.name) +
+        esc(displayPerson(o)) +
         "</option>",
     )
     .join("") +
@@ -699,16 +875,40 @@ function edit(o) {
     'required maxlength="120" ' +
       (isAccount ? 'type="email" ' + (o ? "readonly" : "") : ""),
   );
+  if (k === "bond")
+    html += input(
+      "Sigla",
+      "prefix",
+      d.prefix,
+      'maxlength="12" placeholder="Pr."',
+    );
   if (k === "person")
     html +=
       input("Apelido ou nome de exibição", "nick", d.nick) +
-      input("Contato", "contact", d.contact) +
+      "<details><summary>Contatos · " +
+      (phoneSummary(o) || "Adicionar") +
+      '</summary><div id="phones">' +
+      phones(o)
+        .map((c, i) => phoneRow({ ...c, primary: i === 0 }, o?.id))
+        .join("") +
+      '</div><button type="button" id="morePhones">+ Telefone</button></details>' +
       select("Vínculo", "bond", list("bond"), d.bond, "Sem vínculo") +
       "<fieldset><legend>Ministérios</legend>" +
       (list("team")
         .map((t) => check(t.name, "teams", t.id, d.teams?.includes(t.id)))
         .join("") || "<small>Nenhum ministério cadastrado.</small>") +
-      '</fieldset><label>Observação<textarea name="note" maxlength="600">' +
+      "</fieldset><details><summary>Atendimento sem participação</summary>" +
+      list("team")
+        .map((t) =>
+          check(
+            "Atender · " + t.name,
+            "financial",
+            t.id,
+            d.financial?.includes(t.id),
+          ),
+        )
+        .join("") +
+      '</details><label>Observação<textarea name="note" maxlength="600">' +
       esc(d.note) +
       "</textarea></label>" +
       list("account")
@@ -779,7 +979,9 @@ function edit(o) {
     let name = f.get("name").trim(),
       data = { ...d };
     if (!name) throw Error("Informe o nome.");
+    if (k === "bond") data.prefix = f.get("prefix").trim();
     if (k === "person") {
+      const contacts = readPhones();
       let other = model.items.find(
         (x) => x.kind === k && x.id !== o?.id && soft(x.name) === soft(name),
       );
@@ -794,7 +996,14 @@ function edit(o) {
         return;
       Object.assign(data, {
         nick: f.get("nick").trim(),
-        contact: f.get("contact"),
+        contacts,
+        contact: contacts[0]?.phone || "",
+        financial: [
+          ...new Set([
+            ...f.getAll("financial"),
+            ...(d.teams || []).filter((t) => !f.getAll("teams").includes(t)),
+          ]),
+        ].filter((t) => !f.getAll("teams").includes(t)),
         teams: f.getAll("teams"),
         bond: f.get("bond"),
         note: f.get("note"),
@@ -868,6 +1077,7 @@ function edit(o) {
     await load();
     toast("Cadastro salvo.");
   });
+  if (k === "person") wirePhones(o?.id);
 }
 async function state(o, next, undo = false) {
   if (
@@ -960,7 +1170,7 @@ async function init() {
     login(expiredLink ? "Link inválido ou vencido. Solicite outro." : "");
   } else if (settingPassword) {
     try {
-      await rpc("hello",{device:navigator.userAgent.slice(-100)});
+      await rpc("hello", { device: navigator.userAgent.slice(-100) });
       login();
     } catch {
       settingPassword = false;

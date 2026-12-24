@@ -457,10 +457,10 @@ function kProduct(f) {
 }
 function kPerson() {
   return list("person")
-    .filter((p) => p.data.teams?.includes(kt))
+    .filter((p) => associated(p, kt))
     .map((p) => ({
       id: p.id,
-      name: p.name + (p.data.nick ? " · " + p.data.nick : ""),
+      name: displayPerson(p) + (p.data.nick ? " · " + p.data.nick : ""),
     }));
 }
 function finishDraft() {

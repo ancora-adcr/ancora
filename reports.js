@@ -208,7 +208,11 @@ function dataD(id) {
     groups.map((p) => [
       p.name,
       dateBR(p.earliest),
-      p.last ? dateBR(day(p.last.at)) : "",
+      p.last
+        ? p.last.info.historical
+          ? "Histórico"
+          : dateBR(day(p.last.at))
+        : "",
       p.late / 100,
       p.amount / 100,
       ...categories.map(
