@@ -187,14 +187,18 @@ function matchCash(x) {
     (!f.category || related.some((y) => y.details.category === f.category)) &&
     (!f.q ||
       related.some((y) =>
-        norm(
-          [
-            titleCash(y),
-            personCash(y),
-            y.details.reference,
-            y.details.supplier,
-          ].join(" "),
-        ).includes(norm(f.q)),
+        Number.isFinite(
+          personRank(
+            [
+              titleCash(y),
+              find(y.details.person)?.data.nick,
+              personCash(y),
+              y.details.reference,
+              y.details.supplier,
+            ].join(" "),
+            f.q,
+          ),
+        ),
       )) &&
     (!f.tab ||
       {
@@ -491,7 +495,9 @@ function payment(id, selected = null) {
     for (const el of form.querySelectorAll(".allocation"))
       el.style.display =
         !el.querySelector("input").value &&
-        !norm(el.textContent).includes(norm(form.elements.search?.value))
+        !Number.isFinite(
+          personRank(el.textContent, form.elements.search?.value),
+        )
           ? "none"
           : "";
     try {

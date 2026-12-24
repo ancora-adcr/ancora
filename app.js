@@ -94,15 +94,27 @@ const list = (k) =>
     model.items.filter((o) => o.kind === k && o.state === "active"),
   find = (id) => model.items.find((o) => o.id === id),
   label = (id) => displayPerson(find(id)) || "—";
+let nameIndex;
+function hasNamesake(o) {
+  const rows = model.items;
+  if (nameIndex?.rows !== rows || nameIndex.size !== rows.length) {
+    const names = new Map();
+    for (const p of list("person")) {
+      const key = soft(p.name);
+      names.set(key, names.has(key) ? null : p.id);
+    }
+    nameIndex = { rows, size: rows.length, names };
+  }
+  const match = nameIndex.names.get(soft(o.name));
+  return match !== undefined && match !== o.id;
+}
 function displayPerson(o, compact = false) {
   if (o?.kind !== "person") return o?.name;
   const title = find(o.data.bond)?.data.prefix;
   const name = compact
     ? o.data.nick || o.name.split(/\s+/).slice(0, 2).join(" ")
     : o.name;
-  const duplicate = list("person").some(
-    (x) => x.id !== o.id && soft(x.name) === soft(o.name),
-  );
+  const duplicate = hasNamesake(o);
   const hint =
     duplicate && !title
       ? o.data.nick ||
@@ -263,6 +275,8 @@ function toast(msg, undo) {
   timer = setTimeout(() => (notice.hidden = true), undo ? 15000 : 3500);
 }
 function login(msg = "") {
+  recentPeople.clear();
+  nameIndex = null;
   clearCollections();
   stopKitchen(true);
   resetCash();
@@ -565,7 +579,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.03</footer><nav>' +
+    '<footer class="version">V 5.04</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -672,7 +686,7 @@ function rows() {
               ? 1
               : full.includes(q)
                 ? 2
-                : soft(full).includes(soft(q))
+                : Number.isFinite(personRank(full, q))
                   ? 3
                   : 9;
       if (
@@ -941,16 +955,7 @@ function edit(o) {
         d.manager,
         "Sem responsável",
       ) +
-      "<small>" +
-      esc(
-        o
-          ? list("person")
-              .filter((p) => p.data.teams.includes(o.id))
-              .map(short)
-              .join(", ")
-          : "",
-      ) +
-      "</small>";
+      (o ? ministryRoster(o.id) : "");
   if (k === "role")
     html +=
       "<fieldset><legend>Permissões</legend>" +
@@ -1078,6 +1083,19 @@ function edit(o) {
     toast("Cadastro salvo.");
   });
   if (k === "person") wirePhones(o?.id);
+  const roster = panel.querySelector("#rosterQuery");
+  if (roster)
+    roster.oninput = () => {
+      const rows = panel.querySelectorAll("#rosterPeople li");
+      let visible = 0;
+      for (const row of rows) {
+        row.hidden = !Number.isFinite(
+          personRank(row.textContent, roster.value),
+        );
+        if (!row.hidden) visible++;
+      }
+      $("#rosterEmpty").hidden = visible > 0;
+    };
 }
 async function state(o, next, undo = false) {
   if (

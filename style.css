@@ -934,3 +934,134 @@ fieldset label {
 #viewD .tools label {
   min-width: 0;
 }
+.pickTrigger {
+  background: white;
+  border: 1px solid #cdd9d2;
+  font-weight: 400;
+  font-size: 16px;
+  min-width: 0;
+  text-align: left;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.pickTrigger::after {
+  content: "";
+  flex: 0 0 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: solid #145845;
+  border-width: 0 2px 2px 0;
+  margin: 0 3px 4px;
+}
+.pickTrigger[aria-invalid="true"] {
+  border-color: #a7252f;
+}
+.choiceSheet[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px max(16px, env(safe-area-inset-bottom));
+  max-height: min(78dvh, 620px);
+  overflow: auto;
+}
+.choiceSheet .line {
+  justify-content: space-between;
+}
+.choiceSheet .line button {
+  background: transparent;
+  color: #145845;
+}
+.pickResults,
+.nameHints,
+.yearChoices {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.pickResults {
+  min-height: 52px;
+}
+.pickResults button,
+.nameHints button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  background: white;
+  border-radius: 0;
+  border-bottom: 1px solid #e4ebe6;
+  padding: 10px 8px;
+  min-height: 48px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.pickResults button[aria-pressed="true"],
+.pickResults button:focus-visible,
+.nameHints button:hover {
+  background: #e2f2eb;
+  color: #105442;
+}
+.pickResults small {
+  display: block;
+  font-weight: 400;
+  color: #516860;
+  font-size: 13px;
+}
+.pickActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pickActions button {
+  flex: 1 1 auto;
+}
+.pickActions:empty,
+.nameHints:empty {
+  display: none;
+}
+.nameHints {
+  max-height: 24dvh;
+}
+.yearChoices {
+  max-height: 28dvh;
+}
+.yearChoices .check {
+  min-height: 44px;
+}
+#kSearch {
+  margin-block: 5px;
+}
+@media (max-width: 640px) {
+  .choiceSheet[open] {
+    margin: 4dvh auto auto;
+    width: 96vw;
+    border-radius: 18px;
+    max-height: min(80dvh, var(--visibleHeight, 80dvh));
+  }
+}
+#panel .stack {
+  grid-auto-rows: max-content;
+}
+.nameHints:not(:empty) {
+  margin-top: -10px;
+  border: 1px solid #cdd9d2;
+  border-radius: 10px;
+}
+
+#rosterPeople {
+  list-style: none;
+  padding: 0;
+  margin-block: 6px;
+}
+#rosterPeople li {
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.choiceSheet > input {
+  flex-shrink: 0;
+}
+.choiceSheet .line h3 {
+  overflow-wrap: anywhere;
+}
+#panel .pickTrigger {
+  width: 100%;
+}

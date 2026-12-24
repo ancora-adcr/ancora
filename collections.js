@@ -225,12 +225,12 @@ function selectedD() {
   const f = filterD;
   return groupsD()
     .filter((p) => {
-      const q = soft(f.q),
+      const q = f.q,
         match = [
           p.name,
           find(p.id)?.data.nick,
           ...p.rows.map((x) => label(ds.link.get(x.id)?.member)),
-        ].some((v) => soft(v).includes(q));
+        ].some((v) => Number.isFinite(personRank(v, q)));
       const last = p.last?.info;
       return (
         match &&
@@ -295,8 +295,8 @@ const annualD = () =>
   [...enrolledD()]
     .map((id) => ({ id, name: label(id) }))
     .filter((p) =>
-      soft(p.name + " " + (find(p.id)?.data.nick || "")).includes(
-        soft(filterD.q),
+      Number.isFinite(
+        personRank(p.name + " " + (find(p.id)?.data.nick || ""), filterD.q),
       ),
     )
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
@@ -324,11 +324,13 @@ function newYearD() {
         'type="number" min="1" max="31" required',
       ) +
       "<fieldset><legend>Janeiro a dezembro</legend>" +
+      '<input type="search" id="yearQuery" aria-label="Buscar participante" placeholder="Buscar participante">' +
       check("Todos", "allYears", "yes", false) +
+      '<div class="yearChoices">' +
       choices
         .map((p) => check(label(p.id), "annualPerson", p.id, false))
         .join("") +
-      '</fieldset><b id="annualTotal"></b>',
+      '</div><small id="yearEmpty" hidden>Nenhum resultado</small></fieldset><b id="annualTotal"></b>',
     "annual",
     (f) => {
       const year = Number(f.get("year")),
@@ -346,8 +348,23 @@ function newYearD() {
   const all = panel.querySelector("[name=allYears]"),
     boxes = [...panel.querySelectorAll("[name=annualPerson]")];
   panel.querySelector("form").addEventListener("input", (e) => {
-    if (e.target === all) boxes.forEach((b) => (b.checked = all.checked));
-    all.checked = boxes.every((b) => b.checked);
+    const query = $("#yearQuery").value;
+    const visible = boxes.filter((b) => {
+      const p = find(b.value);
+      const show = Number.isFinite(
+        personRank(label(b.value) + " " + personInfo(p), query),
+      );
+      b.closest("label").hidden = !show;
+      return show;
+    });
+    $("#yearEmpty").hidden = !!visible.length;
+    all.disabled = !visible.length;
+    all.parentElement.lastChild.textContent = query
+      ? "Todos os resultados"
+      : "Todos";
+    if (e.target === all) visible.forEach((b) => (b.checked = all.checked));
+    all.checked = !!visible.length && visible.every((b) => b.checked);
+    all.indeterminate = !all.checked && visible.some((b) => b.checked);
     const n = boxes.filter((b) => b.checked).length;
     $("#annualTotal").textContent =
       n + " participantes · " + 12 * n + " mensalidades";
@@ -360,7 +377,12 @@ function ordersD() {
   return ds.orders.filter(
     (o) =>
       o.campaign === campaignD &&
-      soft(label(o.member) + " " + o.size).includes(soft(filterD.q)) &&
+      Number.isFinite(
+        personRank(
+          [label(o.member), find(o.member)?.data.nick, o.size].join(" "),
+          filterD.q,
+        ),
+      ) &&
       (!filterD.delivery || o.delivery === filterD.delivery),
   );
 }

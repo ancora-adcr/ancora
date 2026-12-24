@@ -291,6 +291,8 @@ function renderKitchen() {
       })
       .join("");
   } else if (tabK === "orders") {
+    html +=
+      '<input type="search" id="kSearch" aria-label="Buscar pedido" placeholder="Nº, pessoa ou produto" autocomplete="off">';
     rows = kdata.orders
       .map((o) =>
         kit(
@@ -398,7 +400,47 @@ function renderKitchen() {
     html += kit("Excel", "xlsx") + kit("PDF", "pdf");
   if (tabK === "end" && !z.closed && kr("shift"))
     html += kit("Encerrar cantina", "close", "", "primary");
+  const before = $("#kSearch"),
+    focused = before && document.activeElement === before;
+  const text = before?.dataset.shift === ks ? before.value : "";
+  const start = before?.selectionStart;
   box.innerHTML = html;
+  const search = $("#kSearch");
+  if (search) {
+    search.dataset.shift = ks;
+    search.value = text;
+    const items = [...$("#kList").querySelectorAll("[data-act=kit-ticket]")];
+    const none = document.createElement("p");
+    none.className = "empty";
+    none.textContent = "Nenhum pedido encontrado.";
+    $("#kList").append(none);
+    const records = items.map((el) => {
+      const o = ticket(el.dataset.id);
+      const p = find(o.payer);
+      return [
+        el,
+        [
+          el.textContent,
+          o.buyer,
+          o.recipients,
+          p?.name,
+          p?.data.nick,
+          ...o.lines.flatMap((l) => [l.name, l.to]),
+        ].join(" "),
+      ];
+    });
+    search.oninput = () => {
+      for (const [el, content] of records)
+        el.hidden = !Number.isFinite(personRank(content, search.value));
+      none.hidden = !items.length || items.some((el) => !el.hidden);
+      $("#kList").scrollTop = 0;
+    };
+    search.oninput();
+    if (focused) {
+      search.focus({ preventScroll: true });
+      search.setSelectionRange(start, start);
+    }
+  }
   $("#kList").scrollTop = prev;
   icons();
 }
@@ -520,7 +562,6 @@ function checkout(o, fiado = false) {
         "Selecione",
         true,
       ) +
-      input("Buscar responsável", "findP") +
       select("Responsável financeiro", "payer", people, d.payer, "Avulso") +
       (o
         ? ""
@@ -532,7 +573,7 @@ function checkout(o, fiado = false) {
       fiado ? "fiado" : f.get("method") === "reserve" ? "reserve" : "sale",
     (f) => {
       const values = Object.fromEntries(f);
-      delete values.findP;
+
       if (values.method === "fiado" && !values.payer)
         throw Error("Selecione o responsável pelo fiado.");
       return {
@@ -551,21 +592,10 @@ function checkout(o, fiado = false) {
     },
   );
   const form = $("#panel form");
-  form.elements.findP.oninput = (e) => {
-    const q = soft(e.target.value),
-      filtered = people
-        .filter((p) => soft(p.name).includes(q))
-        .sort(
-          (a, b) =>
-            Number(norm(b.name).startsWith(norm(e.target.value))) -
-            Number(norm(a.name).startsWith(norm(e.target.value))),
-        );
-    const s = form.elements.payer;
-    s.replaceChildren(
-      new Option("Avulso", ""),
-      ...filtered.map((p) => new Option(p.name, p.id)),
-    );
-  };
+  for (const field of form.querySelectorAll(
+    "input[name=buyer],input[name=recipients],input[name^=to]",
+  ))
+    suggestNames(field, field.name !== "buyer");
   if (!o) {
     d.request ??= crypto.randomUUID();
     saveCart();
