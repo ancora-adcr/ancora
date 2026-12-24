@@ -258,6 +258,9 @@ function renderKitchen() {
     html += kit("+ Produto", "product", "", "primary");
   let rows = "";
   if (menu || desk) {
+    if (kdata.menu.length > 5)
+      html +=
+        '<input type="search" id="kSearch" aria-label="Buscar produto" placeholder="Buscar produto">';
     rows = kdata.menu
       .map((f) => {
         const qty = d.items[f.id] || 0;
@@ -402,19 +405,20 @@ function renderKitchen() {
     html += kit("Encerrar cantina", "close", "", "primary");
   const before = $("#kSearch"),
     focused = before && document.activeElement === before;
-  const text = before?.dataset.shift === ks ? before.value : "";
+  const text = before?.dataset.shift === ks + tabK ? before.value : "";
   const start = before?.selectionStart;
   box.innerHTML = html;
   const search = $("#kSearch");
   if (search) {
-    search.dataset.shift = ks;
+    search.dataset.shift = ks + tabK;
     search.value = text;
-    const items = [...$("#kList").querySelectorAll("[data-act=kit-ticket]")];
+    const items = [...$("#kList").querySelectorAll(".row")];
     const none = document.createElement("p");
     none.className = "empty";
-    none.textContent = "Nenhum pedido encontrado.";
+    none.textContent = "Nenhum resultado.";
     $("#kList").append(none);
     const records = items.map((el) => {
+      if (menu || desk) return [el, el.textContent];
       const o = ticket(el.dataset.id);
       const p = find(o.payer);
       return [
@@ -424,16 +428,19 @@ function renderKitchen() {
           o.buyer,
           o.recipients,
           p?.name,
-          p?.data.nick,
+          personInfo(p),
           ...o.lines.flatMap((l) => [l.name, l.to]),
         ].join(" "),
       ];
     });
     search.oninput = () => {
-      for (const [el, content] of records)
-        el.hidden = !Number.isFinite(personRank(content, search.value));
-      none.hidden = !items.length || items.some((el) => !el.hidden);
-      $("#kList").scrollTop = 0;
+      const hits = records
+        .filter(([, content]) =>
+          Number.isFinite(personRank(content, search.value)),
+        )
+        .map(([el]) => el);
+      pageNodes($("#kList"), items, hits, "k-" + tabK, [ks, search.value]);
+      none.hidden = !items.length || !!hits.length;
     };
     search.oninput();
     if (focused) {

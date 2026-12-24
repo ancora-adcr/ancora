@@ -228,7 +228,7 @@ function selectedD() {
       const q = f.q,
         match = [
           p.name,
-          find(p.id)?.data.nick,
+          personInfo(find(p.id)),
           ...p.rows.map((x) => label(ds.link.get(x.id)?.member)),
         ].some((v) => Number.isFinite(personRank(v, q)));
       const last = p.last?.info;
@@ -301,7 +301,7 @@ const annualD = () =>
     .map((id) => ({ id, name: label(id) }))
     .filter((p) =>
       Number.isFinite(
-        personRank(p.name + " " + (find(p.id)?.data.nick || ""), filterD.q),
+        personRank(p.name + " " + (personInfo(find(p.id)) || ""), filterD.q),
       ),
     )
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
@@ -364,6 +364,13 @@ function newYearD() {
       b.closest("label").hidden = !show;
       return show;
     });
+    pageNodes(
+      boxes[0]?.closest(".yearChoices") || $(".yearChoices"),
+      boxes.map((b) => b.closest("label")),
+      visible.map((b) => b.closest("label")),
+      "annual",
+      query,
+    );
     $("#yearEmpty").hidden = !!visible.length;
     all.disabled = !visible.length;
     all.parentElement.lastChild.textContent = query
@@ -376,6 +383,8 @@ function newYearD() {
     $("#annualTotal").textContent =
       n + " participantes · " + 12 * n + " mensalidades";
   });
+  pageStates.delete("annual");
+  $("#yearQuery").dispatchEvent(new Event("input", { bubbles: true }));
 }
 function activeCampaign() {
   return ds.campaigns.find((x) => x.id === campaignD);
@@ -386,7 +395,7 @@ function ordersD() {
       o.campaign === campaignD &&
       Number.isFinite(
         personRank(
-          [label(o.member), find(o.member)?.data.nick, o.size].join(" "),
+          [label(o.member), personInfo(find(o.member)), o.size].join(" "),
           filterD.q,
         ),
       ) &&
@@ -507,6 +516,14 @@ function renderD() {
   $("#rowsD").scrollTop = old;
 }
 function drawD() {
+  const segment = (data) =>
+    pageOf(
+      $("#rowsD"),
+      data,
+      "collect-" + tabD,
+      [scopeD, yearD, campaignD, filterD],
+      drawD,
+    );
   const row = (n, s, v, act, id, warn, origins = "") =>
     dueBtn(
       '<span class="grow">' +
@@ -531,7 +548,7 @@ function drawD() {
       " pessoas · " +
       price(sumD(people, (p) => p.late)) +
       " vencidos";
-    html = people
+    html = segment(people)
       .map((p) =>
         row(
           p.name,
@@ -566,7 +583,7 @@ function drawD() {
   } else if (tabD === "months") {
     const people = annualD();
     $("#totD").textContent = people.length + " participantes";
-    html = people
+    html = segment(people)
       .map((p) => {
         const entries = monthRows(p.id)
           .map((m) => m.x)
@@ -595,7 +612,7 @@ function drawD() {
         (o) => o.qty,
       ) +
       " a entregar";
-    html = list
+    html = segment(list)
       .map((o) =>
         row(
           label(o.member),

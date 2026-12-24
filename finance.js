@@ -191,7 +191,7 @@ function matchCash(x) {
           personRank(
             [
               titleCash(y),
-              find(y.details.person)?.data.nick,
+              personInfo(find(y.details.person)),
               personCash(y),
               y.details.reference,
               y.details.supplier,
@@ -262,8 +262,9 @@ function paintCash() {
     (Object.values(criteria).some(Boolean)
       ? fin("Limpar filtros · " + rows.length, "clear")
       : "") +
-    '<div id="cashRows" class="list">' +
-    (rows
+    '<div id="cashRows" class="list"></div>';
+  $("#cashRows").innerHTML =
+    pageOf($("#cashRows"), rows, "cash", [teamId, criteria], paintCash)
       .map((x) => {
         const d = x.details,
           overdue = billOpen(x) && d.due && d.due < day(Date.now());
@@ -296,8 +297,7 @@ function paintCash() {
           "row",
         );
       })
-      .join("") || '<p class="empty">Nenhum lançamento.</p>') +
-    "</div>";
+      .join("") || '<p class="empty">Nenhum lançamento.</p>';
   $("#cashRows").scrollTop = scroll;
   icons();
 }
@@ -413,6 +413,7 @@ function payment(id, selected = null) {
       (x.details.type !== "credit" || permits("credit")),
   );
   if (!bills.length) return toast("Nenhuma conta disponível para baixa.");
+  if (id) bills.sort((a, b) => Number(b.id === id) - Number(a.id === id));
   const options = bucket(bills, (x) => x.details.category || "Outros")
     .map(
       ([kind, items]) =>
@@ -518,19 +519,24 @@ function payment(id, selected = null) {
       el.hidden =
         el.dataset.kind !== type &&
         !(type === "in" && el.dataset.kind === "credit");
-    for (const el of form.querySelectorAll(".allocation"))
-      el.style.display =
-        !el.querySelector("input").value &&
-        !Number.isFinite(
-          personRank(el.textContent, form.elements.search?.value),
-        )
-          ? "none"
-          : "";
-    for (const group of form.querySelectorAll(".allocation55")) {
-      group.hidden = ![...group.querySelectorAll(".allocation")].some(
-        (el) => !el.hidden && el.style.display !== "none",
+    const query = form.elements.search?.value || "";
+    const box = form.querySelector(".billsList"),
+      nodes = [...box.querySelectorAll(".allocation")];
+    const hits = nodes.filter(
+      (el) =>
+        !el.hidden &&
+        (el.querySelector("input").value ||
+          Number.isFinite(personRank(el.textContent, query))),
+    );
+    const shown = new Set(
+      pageOf(box, hits, "payment", [type, query], () => form.oninput()),
+    );
+    for (const el of nodes) el.style.display = shown.has(el) ? "" : "none";
+    for (const group of box.querySelectorAll(".allocation55")) {
+      group.hidden = ![...group.querySelectorAll(".allocation")].some((el) =>
+        shown.has(el),
       );
-      if (form.elements.search?.value) group.open = true;
+      if (query || hits.length > 10) group.open = true;
     }
     try {
       const total = amounts().reduce(
@@ -550,6 +556,7 @@ function payment(id, selected = null) {
       $("#change").textContent = "Confira os valores.";
     }
   };
+  pageStates.delete("payment");
   form.oninput();
 }
 function detailsCash(x) {

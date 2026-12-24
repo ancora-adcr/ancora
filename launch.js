@@ -304,6 +304,7 @@ function statement() {
           launchBtn("Excel", "xlsx") +
           launchBtn("Salvar PDF", "pdf") +
           "</div>" +
+          '<div id="detailChoices"><input type="search" placeholder="Buscar lançamento" aria-label="Buscar lançamento" id="flowQuery">' +
           check("Selecionar todos", "allFlows", "yes", true) +
           '<div class="flowList">' +
           period
@@ -320,9 +321,30 @@ function statement() {
                 "</div>",
             )
             .join("") +
-          "</div>",
+          "</div></div>",
       );
       const form = $("#panel form");
+      const box = $(".flowList"),
+        nodes = [...box.children],
+        q = $("#flowQuery");
+      pageStates.delete("flow");
+      q.oninput = () => {
+        const hits = nodes.filter((n, i) =>
+          Number.isFinite(
+            personRank(
+              [
+                n.textContent,
+                period[i].person,
+                period[i].label,
+                period[i].refs,
+              ].join(" "),
+              q.value,
+            ),
+          ),
+        );
+        pageNodes(box, nodes, hits, "flow", q.value);
+      };
+      q.oninput();
       form.elements.allFlows.onchange = (e) =>
         form
           .querySelectorAll("[name=flows]")
@@ -381,7 +403,7 @@ function statement() {
         };
       const toggle = () => {
         const show = form.elements.type.value === "detail";
-        $(".flowList").hidden = !show;
+        $("#detailChoices").hidden = !show;
         form.elements.allFlows.parentElement.hidden = !show;
       };
       form.elements.type.onchange = toggle;

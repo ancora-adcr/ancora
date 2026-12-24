@@ -39,6 +39,7 @@ function personRank(value, query) {
   if (v === q) return 0;
   if (v.startsWith(q)) return 1;
   if (v.includes(q)) return 2;
+  if (/\d/.test(q)) return Infinity;
   const relaxed = soft(q);
   if (!relaxed) return Infinity;
   const text = soft(v);
@@ -69,12 +70,15 @@ function personRank(value, query) {
   return Infinity;
 }
 function personInfo(p) {
+  if (!p) return "";
+  displayPerson(p);
   const d = p.data;
   return [
     ...new Set(
       [
         d.nick,
         d.distinction,
+        ...(nameIndex.roles.get(p.id) || []),
         find(d.bond)?.name,
         ...(d.teams || []).map((t) => find(t)?.name),
       ].filter(Boolean),
@@ -274,10 +278,11 @@ function openPicker(s, title, person) {
     for (const type of ["input", "change"])
       s.dispatchEvent(new Event(type, { bubbles: true }));
   }
+  pageStates.delete("picker");
   function paint() {
     const found = !person && !q.value ? options : pickRows(options, q.value);
     rows.innerHTML =
-      found
+      pageOf(rows, found, "picker", q.value, paint)
         .map(
           (x) =>
             '<button type="button" data-choice="' +
@@ -321,6 +326,7 @@ function openPicker(s, title, person) {
     add.onclick = () => {
       const old = q.value.trim();
       q.hidden = true;
+      dlg.querySelector(".paging")?.remove();
       rows.innerHTML =
         '<label>Nome<input maxlength="120" autocomplete="off"></label>' +
         (scope

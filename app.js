@@ -95,40 +95,63 @@ const list = (k) =>
   find = (id) => model.items.find((o) => o.id === id),
   label = (id) => displayPerson(find(id)) || "—";
 let nameIndex;
-function hasNamesake(o) {
-  const rows = model.items;
-  if (nameIndex?.rows !== rows || nameIndex.size !== rows.length) {
-    const names = new Map();
-    for (const p of list("person")) {
-      const key = soft(p.name);
-      names.set(key, names.has(key) ? null : p.id);
-    }
-    nameIndex = { rows, size: rows.length, names };
-  }
-  const match = nameIndex.names.get(soft(o.name));
-  return match !== undefined && match !== o.id;
-}
 function displayPerson(o, compact = false) {
   if (o?.kind !== "person") return o?.name;
+  const rows = model.items;
+  const brief = (p) => p.data.nick || p.name.split(/\s+/).slice(0, 2).join(" ");
+  if (nameIndex?.rows !== rows || nameIndex.size !== rows.length) {
+    const groups = new Map(),
+      roles = new Map();
+    for (const p of rows) {
+      if (p.kind === "account" && p.state === "active") {
+        const names = (p.data.assignments || [])
+          .map((g) => find(g.role)?.name)
+          .filter(Boolean);
+        roles.set(p.data.person, [
+          ...(roles.get(p.data.person) || []),
+          ...names,
+        ]);
+      }
+      if (p.kind !== "person") continue;
+      for (const key of new Set([soft(p.name), soft(brief(p))])) {
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(p);
+      }
+    }
+    nameIndex = { rows, size: rows.length, groups, roles };
+  }
   const title = find(o.data.bond)?.data.prefix;
-  const name = compact
-    ? o.data.nick || o.name.split(/\s+/).slice(0, 2).join(" ")
-    : o.name;
-  const duplicate = hasNamesake(o);
-  const hint =
-    duplicate && !title
-      ? o.data.nick ||
-        o.data.distinction ||
-        o.data.teams
-          ?.map((t) => find(t)?.name)
-          .filter(Boolean)
-          .join(", ") ||
-        "Sem ministério"
-      : "";
-  return (
-    [title, name].filter(Boolean).join(" ") +
-    (hint && hint !== name ? " · " + hint : "")
+  const group = nameIndex.groups.get(soft(o.name)) || [];
+  const same = group.filter((p) => soft(p.name) === soft(o.name));
+  const collision =
+    same.length > 1 || nameIndex.groups.get(soft(brief(o)))?.length > 1;
+  const name = compact && !collision ? brief(o) : o.name;
+  const text = [title, name].filter(Boolean).join(" ");
+  if (same.length < 2) return text;
+  const details = (p) =>
+    [
+      p.data.distinction,
+      p.data.nick,
+      find(p.data.bond)?.data.prefix ? null : find(p.data.bond)?.name,
+      ...(p.data.teams || []).map((t) => find(t)?.name),
+      ...(nameIndex.roles.get(p.id) || []),
+    ].filter((x) => x && norm(x) !== norm(p.name));
+  const hints = details(o);
+  let peers = same.filter(
+    (p) =>
+      p.id !== o.id && norm(find(p.data.bond)?.data.prefix) === norm(title),
   );
+  if (!peers.length && title) return text;
+  for (const hint of hints)
+    if (peers.every((p) => !details(p).some((x) => norm(x) === norm(hint))))
+      return text + " · " + hint;
+  let n = 4;
+  while (
+    n < o.id.length &&
+    same.some((p) => p.id !== o.id && p.id.slice(0, n) === o.id.slice(0, n))
+  )
+    n++;
+  return text + " · #" + o.id.slice(0, n).toUpperCase();
 }
 const short = (o) => displayPerson(o, true);
 const associated = (o, t) =>
@@ -294,6 +317,7 @@ function toast(msg, undo) {
 }
 function login(msg = "") {
   recentPeople.clear();
+  pageStates.clear();
   nameIndex = null;
   clearCollections();
   stopKitchen(true);
@@ -573,7 +597,7 @@ function draw() {
       '<input id="q" type="search" aria-label="Pesquisar" placeholder="Pesquisar" value="' +
       esc(filters.q) +
       '"></div>' +
-      (admin && kinds[route][1]
+      ((admin || route === "person") && kinds[route][1]
         ? btn(
             icon("sliders-horizontal") + "Filtros",
             "filter",
@@ -597,7 +621,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.05</footer><nav>' +
+    '<footer class="version">V 5.06</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -638,40 +662,41 @@ function rows() {
   const q = norm(filters.q),
     box = $("#rows");
   if (["events", "sessions"].includes(route)) {
+    const activity = (model[route] || [])
+      .map((x) => {
+        let title = x.action
+          ? (actions[x.action] ||
+              (x.action.startsWith("Caixa · ")
+                ? "Caixa · " +
+                  ({ bill: "Conta", move: "Movimento", ...eventsCash }[
+                    x.action.slice(8)
+                  ] || "Registro")
+                : x.action)) +
+            " · " +
+            (x.name || "")
+          : label(x.account);
+        let desc =
+          x.email || (x.sid === model.sid ? "Este aparelho · " : "") + x.device;
+        return norm(title + desc).includes(q)
+          ? '<div class="row"><span class="grow">' +
+              esc(title) +
+              "<small>" +
+              esc(desc) +
+              "</small><small>" +
+              new Date(x.happened || x.seen).toLocaleString("pt-BR") +
+              "</small></span>" +
+              (x.sid
+                ? x.revoked
+                  ? "Encerrada"
+                  : btn("Encerrar", "revoke", x.sid)
+                : "") +
+              "</div>"
+          : "";
+      })
+      .filter(Boolean);
     box.innerHTML =
-      (model[route] || [])
-        .map((x) => {
-          let title = x.action
-            ? (actions[x.action] ||
-                (x.action.startsWith("Caixa · ")
-                  ? "Caixa · " +
-                    ({ bill: "Conta", move: "Movimento", ...eventsCash }[
-                      x.action.slice(8)
-                    ] || "Registro")
-                  : x.action)) +
-              " · " +
-              (x.name || "")
-            : label(x.account);
-          let desc =
-            x.email ||
-            (x.sid === model.sid ? "Este aparelho · " : "") + x.device;
-          return norm(title + desc).includes(q)
-            ? '<div class="row"><span class="grow">' +
-                esc(title) +
-                "<small>" +
-                esc(desc) +
-                "</small><small>" +
-                new Date(x.happened || x.seen).toLocaleString("pt-BR") +
-                "</small></span>" +
-                (x.sid
-                  ? x.revoked
-                    ? "Encerrada"
-                    : btn("Encerrar", "revoke", x.sid)
-                  : "") +
-                "</div>"
-            : "";
-        })
-        .join("") || '<p class="empty">Sem registros.</p>';
+      pageOf(box, activity, route, q, rows).join("") ||
+      '<p class="empty">Sem registros.</p>';
     return;
   }
   let arr = model.items
@@ -697,7 +722,9 @@ function rows() {
           (d.admin ? "Administrador" : "Operador") + " · " + label(d.person),
       }[route];
       let name = route === "person" ? short(o) : o.name;
-      let full = norm([name, o.name, sub].join(" ")),
+      if (route === "person" && !norm(name).includes(norm(o.name)))
+        sub = [o.name, sub].filter(Boolean).join(" · ");
+      let full = norm([name, o.name, d.nick, d.distinction, sub].join(" ")),
         rank =
           norm(name) === q
             ? 0
@@ -727,9 +754,14 @@ function rows() {
       return { o, name, sub, rank };
     })
     .filter((x) => x.rank < 9)
-    .sort((a, b) => a.rank - b.rank);
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (filters.sort === "desc" ? -1 : 1) *
+          pickerCollator.compare(a.o.name, b.o.name),
+    );
   box.innerHTML =
-    arr
+    pageOf(box, arr, route, filters, rows)
       .map(({ o, name, sub }) =>
         btn(
           (o.data.logo?.startsWith("data:image/webp;base64,")
@@ -840,7 +872,14 @@ function filter() {
       "Ativos",
     ) +
       (route === "person"
-        ? select("Ministério", "team", list("team"), filters.team, "Todos") +
+        ? select(
+            "Ordem",
+            "sort",
+            opts({ desc: "Z a A" }),
+            filters.sort,
+            "A a Z",
+          ) +
+          select("Ministério", "team", list("team"), filters.team, "Todos") +
           select(
             "Participação",
             "participation",
@@ -929,6 +968,12 @@ function edit(o) {
   if (k === "person")
     html +=
       input("Apelido ou nome de exibição", "nick", d.nick) +
+      input(
+        "Como diferenciar",
+        "distinction",
+        d.distinction,
+        'maxlength="48" placeholder="Ex. Músico"',
+      ) +
       "<details><summary>Contatos · " +
       (phones(o).length || "Adicionar") +
       '</summary><div id="phones">' +
@@ -1021,13 +1066,14 @@ function edit(o) {
         other &&
         !confirm(
           "Já existe um cadastro parecido: " +
-            other.name +
+            displayPerson(other) +
             ". São pessoas diferentes?",
         )
       )
         return;
       Object.assign(data, {
         nick: f.get("nick").trim(),
+        distinction: f.get("distinction").trim(),
         contacts,
         contact: contacts[0]?.phone || "",
         financial: [
@@ -1138,18 +1184,19 @@ function edit(o) {
     panel.querySelector("form").addEventListener("change", countRights);
   }
   const roster = panel.querySelector("#rosterQuery");
-  if (roster)
+  if (roster) {
+    const box = $("#rosterPeople"),
+      nodes = [...box.children];
+    pageStates.delete("roster");
     roster.oninput = () => {
-      const rows = panel.querySelectorAll("#rosterPeople li");
-      let visible = 0;
-      for (const row of rows) {
-        row.hidden = !Number.isFinite(
-          personRank(row.textContent, roster.value),
-        );
-        if (!row.hidden) visible++;
-      }
-      $("#rosterEmpty").hidden = visible > 0;
+      const hits = nodes.filter((n) =>
+        Number.isFinite(personRank(n.textContent, roster.value)),
+      );
+      pageNodes(box, nodes, hits, "roster", roster.value);
+      $("#rosterEmpty").hidden = !!hits.length;
     };
+    roster.oninput();
+  }
 }
 async function state(o, next, undo = false) {
   if (
