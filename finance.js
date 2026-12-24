@@ -352,7 +352,11 @@ function newEntry(type = "in", old = {}) {
       (moving
         ? ""
         : select("Pessoa", "person", peopleCash(), old.person, "Sem cadastro") +
-          input("Responsável ou fornecedor", "supplier", old.supplier) +
+          "<details " +
+          (old.supplier ? "open" : "") +
+          "><summary>Responsável ou fornecedor</summary>" +
+          input("Nome", "supplier", old.supplier) +
+          "</details>" +
           select(
             "Categoria",
             "category",
@@ -409,22 +413,37 @@ function payment(id, selected = null) {
       (x.details.type !== "credit" || permits("credit")),
   );
   if (!bills.length) return toast("Nenhuma conta disponível para baixa.");
-  const options = bills
+  const options = bucket(bills, (x) => x.details.category || "Outros")
     .map(
-      (x) =>
-        '<div data-kind="' +
-        x.details.type +
-        '" class="allocation">' +
-        money(
-          esc(
-            [titleCash(x), personCash(x), price(x.remaining - x.held)]
-              .filter(Boolean)
-              .join(" · "),
-          ),
-          x.id,
-          selected || x.id === id ? x.remaining - x.held : "",
-        ) +
-        "</div>",
+      ([kind, items]) =>
+        '<details class="allocation55" ' +
+        (selected || items.some((x) => x.id === id) || bills.length <= 4
+          ? "open"
+          : "") +
+        "><summary>" +
+        esc(kind) +
+        " · " +
+        items.length +
+        "</summary>" +
+        items
+          .map(
+            (x) =>
+              '<div data-kind="' +
+              x.details.type +
+              '" class="allocation">' +
+              money(
+                esc(
+                  [titleCash(x), personCash(x), price(x.remaining - x.held)]
+                    .filter(Boolean)
+                    .join(" · "),
+                ),
+                x.id,
+                selected || x.id === id ? x.remaining - x.held : "",
+              ) +
+              "</div>",
+          )
+          .join("") +
+        "</details>",
     )
     .join("");
   postForm(
@@ -447,7 +466,7 @@ function payment(id, selected = null) {
       (bills.length > 4 ? input("Procurar conta", "search") : "") +
       '<div class="billsList">' +
       options +
-      '</div><b id="sum"></b><div class="pair">' +
+      '</div><div class="pair payments55">' +
       money(
         "Dinheiro",
         "cash",
@@ -459,10 +478,11 @@ function payment(id, selected = null) {
       ) +
       money("Pix", "pix") +
       "</div>" +
+      '<details id="extraPay"><summary>Troco, comprovante e observação</summary>' +
       money("Entregue em dinheiro", "given") +
-      '<small id="change"></small>' +
       proofField() +
-      input("Observação", "note"),
+      input("Observação", "note") +
+      "</details>",
     "pay",
     (f) => {
       const lines = amounts();
@@ -480,6 +500,12 @@ function payment(id, selected = null) {
     "Confirmar baixa",
   );
   const form = $("#panel form");
+  const foot = form.querySelector("footer");
+  foot.prepend(form.querySelector(".payments55"));
+  foot.insertAdjacentHTML(
+    "afterbegin",
+    '<div class="line"><b id="sum"></b><small id="change"></small></div>',
+  );
   function amounts() {
     return bills
       .filter((x) => !form.elements[x.id].closest(".allocation").hidden)
@@ -500,6 +526,12 @@ function payment(id, selected = null) {
         )
           ? "none"
           : "";
+    for (const group of form.querySelectorAll(".allocation55")) {
+      group.hidden = ![...group.querySelectorAll(".allocation")].some(
+        (el) => !el.hidden && el.style.display !== "none",
+      );
+      if (form.elements.search?.value) group.open = true;
+    }
     try {
       const total = amounts().reduce(
         (s, l) =>
@@ -737,8 +769,10 @@ async function financeAction(act, id) {
           criteria.tab,
           "Todos",
         ) +
+        '<div class="pair">' +
         input("De", "from", criteria.from, 'type="date"') +
-        input("Até", "to", criteria.to, 'type="date"'),
+        input("Até", "to", criteria.to, 'type="date"') +
+        "</div>",
       "Aplicar",
       (f) => {
         criteria = Object.fromEntries(f);

@@ -234,6 +234,11 @@ function selectedD() {
       const last = p.last?.info;
       return (
         match &&
+        (!isFormer(find(p.id), scopeD) ||
+          p.amount ||
+          p.review ||
+          f.status ||
+          f.q) &&
         (!f.status ||
           {
             open: p.amount > 0,
@@ -310,12 +315,13 @@ function newYearD() {
   const choices = eligibleD();
   dForm(
     "Adicionar ano",
-    input(
-      "Ano",
-      "year",
-      Math.max(Number(todayD().slice(0, 4)), (yearsD()[0] || 0) + 1),
-      'type="number" min="1900" max="2200" required',
-    ) +
+    '<div class="pair">' +
+      input(
+        "Ano",
+        "year",
+        Math.max(Number(todayD().slice(0, 4)), (yearsD()[0] || 0) + 1),
+        'type="number" min="1900" max="2200" required',
+      ) +
       money("Mensalidade", "amount", "", true) +
       input(
         "Dia do vencimento",
@@ -323,7 +329,7 @@ function newYearD() {
         31,
         'type="number" min="1" max="31" required',
       ) +
-      "<fieldset><legend>Janeiro a dezembro</legend>" +
+      "</div><fieldset><legend>Janeiro a dezembro</legend>" +
       '<input type="search" id="yearQuery" aria-label="Buscar participante" placeholder="Buscar participante">' +
       check("Todos", "allYears", "yes", false) +
       '<div class="yearChoices">' +
@@ -345,6 +351,7 @@ function newYearD() {
       };
     },
   );
+  panel.querySelector("footer").prepend($("#annualTotal"));
   const all = panel.querySelector("[name=allYears]"),
     boxes = [...panel.querySelectorAll("[name=annualPerson]")];
   panel.querySelector("form").addEventListener("input", (e) => {
@@ -500,10 +507,11 @@ function renderD() {
   $("#rowsD").scrollTop = old;
 }
 function drawD() {
-  const row = (n, s, v, act, id, warn) =>
+  const row = (n, s, v, act, id, warn, origins = "") =>
     dueBtn(
       '<span class="grow">' +
         esc(n) +
+        origins +
         "<small>" +
         esc(s) +
         '</small></span><b class="' +
@@ -533,7 +541,11 @@ function drawD() {
               : p.amount
                 ? "Em aberto"
                 : "Em dia",
-            p.months ? p.months + " mens." : "",
+
+            isFormer(find(p.id), scopeD) ? "Ex-participante" : "",
+            p.last?.info.promise && p.amount
+              ? "Promessa " + dateBR(p.last.info.promise)
+              : "",
             p.review ? "Conferir Pix" : "",
             p.last
               ? p.last.info.historical
@@ -547,6 +559,7 @@ function drawD() {
           "person",
           p.id,
           p.late,
+          debtLine(p),
         ),
       )
       .join("");
@@ -560,7 +573,8 @@ function drawD() {
           .filter((x) => x && x.status !== "reverse");
         return row(
           p.name,
-          entries.length +
+          (isFormer(find(p.id), scopeD) ? "Ex-participante · " : "") +
+            entries.length +
             " meses · " +
             price(sumD(entries, (x) => x.details.amount)) +
             " previstos",
@@ -679,10 +693,14 @@ function setupD(id) {
       '<div class="calendarD">' +
       monthsD.map((m, i) => check(m, "month", i + 1, false)).join("") +
       "</div>" +
+      '<div class="pair">' +
       money("Mensalidade", "amount", annualPrice()) +
       input("Dia do vencimento", "day", "", 'type="number" min="1" max="31"') +
+      "</div>" +
       select("Responsável", "payer", membersD(), id, "Selecione", true) +
-      input("Motivo da alteração", "note"),
+      '<div id="why55" hidden>' +
+      input("Motivo da alteração", "note") +
+      "</div>",
     "months",
     (f) => {
       const charging = ["charge", "change"].includes(f.get("mode")),
@@ -709,88 +727,23 @@ function setupD(id) {
       };
     },
   );
+  const mode = panel.querySelector("[name=mode]");
+  mode.onchange = () => {
+    $("#why55").hidden = mode.value === "charge";
+    panel.querySelector("[name=amount]").closest(".pair").hidden = ![
+      "charge",
+      "change",
+    ].includes(mode.value);
+    panel.querySelector("[name=payer]").closest("label").hidden = ![
+      "charge",
+      "change",
+    ].includes(mode.value);
+  };
+  mode.onchange();
   $("[name=all]").onchange = (e) =>
     document
       .querySelectorAll("[name=month]")
       .forEach((c) => (c.checked = e.target.checked));
-}
-function profileD(id) {
-  const p = groupsD().find((p) => p.id === id);
-  if (!p) return toast("Ficha indisponível.");
-  const details = p.rows
-    .map((x) => {
-      const linked = ds.link.get(x.id);
-      const text =
-        esc(titleCash(x)) +
-        "<small>" +
-        esc(
-          [
-            linked ? label(linked.member) : "",
-            dateBR(x.details.due),
-            statusD(x),
-            ds.proof.has(x.id) ? "Conferir Pix" : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ) +
-        "</small>";
-      return (
-        '<div class="row">' +
-        (x.remaining > x.held && hasD("post")
-          ? '<label class="check"><input type="checkbox" name="part" value="' +
-            esc(x.id) +
-            '" aria-label="' +
-            esc(titleCash(x)) +
-            '"></label>'
-          : "") +
-        '<div class="grow">' +
-        text +
-        "</div>" +
-        dueBtn(price(x.remaining), "source", x.id) +
-        "</div>"
-      );
-    })
-    .join("");
-  const contacts = ds.contacts.filter((c) => c.info.member === id);
-  modal(
-    p.name,
-    (phoneSummary(find(id))
-      ? "<small>" + phoneSummary(find(id)) + "</small>"
-      : "") +
-      "<b>" +
-      price(p.amount) +
-      " em aberto · " +
-      price(p.late) +
-      ' vencidos</b><div id="billD">' +
-      details +
-      "</div>" +
-      (hasD("post") && p.rows.some((x) => x.remaining > x.held)
-        ? dueBtn("Receber selecionados", "pay", id, "primary")
-        : "") +
-      (membersD().some((x) => x.id === id)
-        ? dueBtn("Registrar contato", "contact", id)
-        : "") +
-      dueBtn("Revisar mensagem", "message", id) +
-      dueBtn("Exportar ficha", "export", id) +
-      contacts
-        .map(
-          (c) =>
-            "<small>" +
-            esc(
-              [
-                c.info.historical ? "Histórico" : dateBR(day(c.at)),
-                c.info.note,
-                c.info.follow ? "Retorno " + dateBR(c.info.follow) : "",
-                c.info.promise ? "Promessa " + dateBR(c.info.promise) : "",
-                admin ? label(c.by) : "",
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            ) +
-            "</small>",
-        )
-        .join(""),
-  );
 }
 function planD() {
   const current = Number(todayD().slice(0, 4));

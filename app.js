@@ -157,7 +157,12 @@ function phoneSummary(o) {
 function phoneRow(c = {}, id) {
   const third = !!(c.third || c.owner || c.holder);
   return (
-    '<fieldset class="phoneRow">' +
+    '<fieldset class="phoneRow"><details name="phones55" ' +
+    (!c.phone ? "open" : "") +
+    "><summary>" +
+    esc(c.phone || "Novo telefone") +
+    (c.primary ? " · Principal" : "") +
+    "</summary>" +
     input("Telefone", "phone", c.phone, 'type="tel" maxlength="40"') +
     '<div class="line"><label class="check"><input type="radio" name="mainPhone" ' +
     (c.primary ? "checked" : "") +
@@ -179,7 +184,7 @@ function phoneRow(c = {}, id) {
     input("Parentesco ou relação", "relation", c.relation) +
     "</div>" +
     input("Observação do contato", "phoneNote", c.note) +
-    '<button type="button" class="dropPhone">Remover telefone</button></fieldset>'
+    '<button type="button" class="dropPhone">Remover telefone</button></details></fieldset>'
   );
 }
 function wirePhones(id) {
@@ -190,7 +195,19 @@ function wirePhones(id) {
     field("holder").closest("label").hidden = !!field("owner").value;
   }
   box.querySelectorAll(".phoneRow").forEach(sync);
-  box.onchange = (e) => sync(e.target.closest("fieldset"));
+  box.onchange = (e) => {
+    sync(e.target.closest("fieldset"));
+    box
+      .querySelectorAll(".phoneRow")
+      .forEach(
+        (row) =>
+          (row.querySelector("summary").textContent =
+            (row.querySelector("[name=phone]").value || "Novo telefone") +
+            (row.querySelector("[name=mainPhone]").checked
+              ? " · Principal"
+              : "")),
+      );
+  };
   box.onclick = (e) => {
     if (e.target.closest(".dropPhone")) {
       const row = e.target.closest("fieldset"),
@@ -218,6 +235,7 @@ function wirePhones(id) {
       "beforeend",
       phoneRow({ primary: !box.children.length }, id),
     );
+    box.lastElementChild.querySelector("details").open = true;
     box.lastElementChild.querySelector("input").focus();
   };
 }
@@ -579,7 +597,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.04</footer><nav>' +
+    '<footer class="version">V 5.05</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -666,6 +684,7 @@ function rows() {
         person: [
           label(d.bond),
           ...(d.teams || []).map(label),
+          ...previousTeams(o).map((t) => "Ex-participante · " + label(t)),
           ...roles.map(label),
           ac.length ? "Com acesso" : "",
         ]
@@ -690,7 +709,16 @@ function rows() {
                   ? 3
                   : 9;
       if (
-        (filters.team && !d.teams?.includes(filters.team)) ||
+        (route === "person" &&
+          (filters.participation === "former"
+            ? !previousTeams(o).some((t) => !filters.team || filters.team === t)
+            : filters.team
+              ? !d.teams?.includes(filters.team)
+              : filters.participation === "current"
+                ? !d.teams?.length
+                : !filters.state &&
+                  !d.teams?.length &&
+                  previousTeams(o).length > 0)) ||
         (filters.bond && d.bond !== filters.bond) ||
         (filters.role && !roles.includes(filters.role)) ||
         (filters.access && !!ac.length !== (filters.access === "yes"))
@@ -813,6 +841,13 @@ function filter() {
     ) +
       (route === "person"
         ? select("Ministério", "team", list("team"), filters.team, "Todos") +
+          select(
+            "Participação",
+            "participation",
+            opts({ current: "Participante", former: "Ex-participante" }),
+            filters.participation,
+            "Padrão",
+          ) +
           select("Vínculo", "bond", list("bond"), filters.bond, "Todos") +
           select("Função", "role", list("role"), filters.role, "Todas") +
           select(
@@ -833,6 +868,7 @@ function filter() {
   );
 }
 function assignment(g = {}) {
+  permSeq++;
   return (
     "<fieldset>" +
     select("Ministério", "team", list("team"), g.team, "Selecione", true) +
@@ -840,21 +876,15 @@ function assignment(g = {}) {
     input("Válido até", "until", g.until, 'type="date"') +
     (admin
       ? "<details><summary>Exceções da função</summary>" +
-        Object.entries(rules)
-          .map(([r, title]) =>
-            select(
-              title,
-              "x" + r,
-              opts({ allow: "Permitir", deny: "Bloquear" }),
-              g.allow?.includes(r)
-                ? "allow"
-                : g.deny?.includes(r)
-                  ? "deny"
-                  : "",
-              "Padrão",
-            ),
-          )
-          .join("") +
+        permissions55((r, title) =>
+          select(
+            title,
+            "x" + r,
+            opts({ allow: "Permitir", deny: "Bloquear" }),
+            g.allow?.includes(r) ? "allow" : g.deny?.includes(r) ? "deny" : "",
+            "Padrão",
+          ),
+        ) +
         "</details>"
       : "") +
     btn("Retirar função", "drop") +
@@ -900,18 +930,15 @@ function edit(o) {
     html +=
       input("Apelido ou nome de exibição", "nick", d.nick) +
       "<details><summary>Contatos · " +
-      (phoneSummary(o) || "Adicionar") +
+      (phones(o).length || "Adicionar") +
       '</summary><div id="phones">' +
       phones(o)
         .map((c, i) => phoneRow({ ...c, primary: i === 0 }, o?.id))
         .join("") +
       '</div><button type="button" id="morePhones">+ Telefone</button></details>' +
       select("Vínculo", "bond", list("bond"), d.bond, "Sem vínculo") +
-      "<fieldset><legend>Ministérios</legend>" +
-      (list("team")
-        .map((t) => check(t.name, "teams", t.id, d.teams?.includes(t.id)))
-        .join("") || "<small>Nenhum ministério cadastrado.</small>") +
-      "</fieldset><details><summary>Atendimento sem participação</summary>" +
+      rosterFields(o) +
+      "<details><summary>Atendimento sem participação</summary>" +
       list("team")
         .map((t) =>
           check(
@@ -922,9 +949,11 @@ function edit(o) {
           ),
         )
         .join("") +
-      '</details><label>Observação<textarea name="note" maxlength="600">' +
+      "</details><details " +
+      (d.note ? "open" : "") +
+      '><summary>Observação</summary><label><textarea name="note" maxlength="600">' +
       esc(d.note) +
-      "</textarea></label>" +
+      "</textarea></label></details>" +
       list("account")
         .filter((a) => a.data.person === o?.id)
         .map(
@@ -959,9 +988,7 @@ function edit(o) {
   if (k === "role")
     html +=
       "<fieldset><legend>Permissões</legend>" +
-      Object.entries(rules)
-        .map(([r, v]) => check(v, "rights", r, d.rights?.includes(r)))
-        .join("") +
+      permissions55((r, v) => check(v, "rights", r, d.rights?.includes(r))) +
       "</fieldset>";
   if (isAccount)
     html +=
@@ -1076,13 +1103,40 @@ function edit(o) {
       )
         return;
     }
-    await rpc("save", { id: o?.id, rev: o?.rev, kind: k, name, data });
+    const archive =
+      k === "person" && panel.querySelector("form").dataset.archive === "yes";
+    if (archive && data.teams.length)
+      throw Error("Para arquivar, registre todas as saídas.");
+    const transitions =
+      k === "person" ? await participationChanges(o, data) : {};
+    if (!transitions) return;
+    await rpc("save", {
+      id: o?.id,
+      rev: o?.rev,
+      kind: k,
+      name,
+      data,
+      archive,
+      changes: transitions,
+    });
     panel.close();
     if (!o) filters = {};
     await load();
-    toast("Cadastro salvo.");
+    if (archive) {
+      const archived = find(o.id);
+      toast("Arquivado. Desfazer restaura só o cadastro.", () =>
+        state(archived, "active", true).catch((e) => toast(e.message)),
+      );
+    } else toast("Cadastro salvo.");
   });
-  if (k === "person") wirePhones(o?.id);
+  if (k === "person") {
+    wirePhones(o?.id);
+    bindRoster(o);
+  }
+  if (k === "role" || k === "account") {
+    countRights();
+    panel.querySelector("form").addEventListener("change", countRights);
+  }
   const roster = panel.querySelector("#rosterQuery");
   if (roster)
     roster.oninput = () => {
@@ -1098,6 +1152,17 @@ function edit(o) {
     };
 }
 async function state(o, next, undo = false) {
+  if (
+    !undo &&
+    o.kind === "person" &&
+    next !== "active" &&
+    o.state === "active" &&
+    o.data.teams?.length
+  )
+    throw Error(
+      "Registre a saída dos ministérios e salve antes de arquivar ou excluir.",
+    );
+
   if (
     !undo &&
     o.kind === "account" &&
@@ -1154,6 +1219,7 @@ document.addEventListener("click", async (e) => {
         break;
       case "addrole":
         $("#assign").insertAdjacentHTML("beforeend", assignment());
+        countRights();
         $("#assign").lastElementChild.scrollIntoView();
         break;
       case "drop":
@@ -1162,6 +1228,26 @@ document.addEventListener("click", async (e) => {
       case "archived":
       case "trash":
       case "active":
+        if (
+          act === "archived" &&
+          find(id).kind === "person" &&
+          find(id).data.teams?.length
+        ) {
+          if (
+            !confirm(
+              "Registrar a saída de todos os ministérios e preparar o arquivamento?",
+            )
+          )
+            return;
+          panel
+            .querySelectorAll(".team55 input[name=teams]:checked")
+            .forEach((field) => field.click());
+          panel.querySelector(".transition55:not([hidden]) input")?.focus();
+          panel.querySelector("footer .primary").textContent =
+            "Salvar e arquivar";
+          panel.querySelector("form").dataset.archive = "yes";
+          return;
+        }
         await state(find(id), act);
         break;
       case "revoke":

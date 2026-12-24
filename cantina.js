@@ -526,16 +526,20 @@ function checkout(o, fiado = false) {
   const people = kPerson();
   kForm(
     "Pedido · " + price(o ? o.total : sumK(d)),
-    lines
-      .map(
-        (l) =>
-          "<small>" +
-          l.qty +
-          " × " +
-          esc(l.name || menuItem(l.id).name) +
-          "</small>",
-      )
-      .join("") +
+    '<details class="lines55"><summary>Itens do pedido · ' +
+      lines.reduce((n, l) => n + l.qty, 0) +
+      "</summary>" +
+      lines
+        .map(
+          (l) =>
+            "<small>" +
+            l.qty +
+            " × " +
+            esc(l.name || menuItem(l.id).name) +
+            "</small>",
+        )
+        .join("") +
+      "</details>" +
       (fiado
         ? ""
         : input("Solicitante", "buyer", d.buyer, 'maxlength="120"') +
@@ -592,6 +596,10 @@ function checkout(o, fiado = false) {
     },
   );
   const form = $("#panel form");
+  for (const name of ["payer", "method"]) {
+    const field = form.elements[name].closest("label");
+    form.querySelector(".stack").prepend(field);
+  }
   for (const field of form.querySelectorAll(
     "input[name=buyer],input[name=recipients],input[name^=to]",
   ))
@@ -623,6 +631,7 @@ function ticketDialog(o) {
     "</b><small>" +
     esc(o.recipients || "") +
     "</small>" +
+    '<div class="ticket55">' +
     o.lines
       .map(
         (l) =>
@@ -636,6 +645,7 @@ function ticketDialog(o) {
           " entregues</div>",
       )
       .join("") +
+    "</div>" +
     (o.paper ? "<small>Ficha " + o.paper + "</small>" : "");
   if (o.payer)
     html += "<small>Responsável · " + esc(label(o.payer)) + "</small>";
@@ -665,6 +675,12 @@ function ticketDialog(o) {
       o.held && o.payment ? o.payment : o.bill,
     );
   modal("Pedido #" + o.num, html);
+  pin('<div class="compactActions" id="ticketActions"></div>');
+  panel
+    .querySelectorAll(
+      ".stack [data-act=kit-ready],.stack [data-act=kit-sale],.stack [data-act=kit-deliver]",
+    )
+    .forEach((b) => $("#ticketActions").append(b));
 }
 async function kitchenAction(act, id) {
   if (!kdata) return;
@@ -708,15 +724,7 @@ async function kitchenAction(act, id) {
       return modal(
         "Edições",
         (kr("counter") ? launchBtn("Ficha em papel", "paper") : "") +
-          kdata.shifts
-            .map((s) =>
-              kit(
-                dateK(s.starts) + (s.closed ? " · Encerrada" : " · Aberta"),
-                "choose",
-                s.id,
-              ),
-            )
-            .join("") +
+          shifts55() +
           "<small>" +
           esc(z.crew || "") +
           "</small>",
