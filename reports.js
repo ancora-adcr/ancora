@@ -136,8 +136,10 @@ function dataD(id) {
     ];
   }
   if (tabD === "months") {
+    const indices = monthColumnsD();
     const rows = annualD().map((p) => {
-      const cells = monthRows(p.id);
+      const all = monthRows(p.id),
+        cells = indices.map((i) => all[i]);
       return [
         p.name,
         ...cells.map(({ x, state }) =>
@@ -147,14 +149,16 @@ function dataD(id) {
               : state + " · " + price(x.details.amount - x.remaining)
             : state,
         ),
-        sumD(cells, (m) => m.x?.remaining) / 100,
+        p.amount / 100,
       ];
     });
     return [
-      "Mensalidades recebidas · " + yearD,
-      ["Participante", ...monthsD, "Saldo"],
+      "Mensalidades · " +
+        yearD +
+        (filterD.month ? " · " + monthsD[filterD.month - 1] : ""),
+      ["Participante", ...indices.map((i) => monthsD[i]), "Saldo"],
       rows,
-      Array.from({ length: 13 }, (_, i) => i + 1),
+      Array.from({ length: indices.length + 1 }, (_, i) => i + 1),
     ];
   }
   if (tabD === "orders")
@@ -171,7 +175,7 @@ function dataD(id) {
         "Saldo",
       ],
       ordersD().map((o) => {
-        const b = partsD(o.id);
+        const b = o.rows;
         return [
           label(o.member),
           label(o.payer),
@@ -189,11 +193,7 @@ function dataD(id) {
     ];
   const groups = selectedD(),
     categories = [
-      ...new Set(
-        groups.flatMap((p) =>
-          p.rows.map((x) => x.details.category || "Outros"),
-        ),
-      ),
+      ...new Set(groups.flatMap((p) => p.rows.map((x) => dueKind(x)))),
     ];
   return [
     "Cobranças",
@@ -218,7 +218,7 @@ function dataD(id) {
       ...categories.map(
         (c) =>
           sumD(
-            p.rows.filter((x) => (x.details.category || "Outros") === c),
+            p.rows.filter((x) => dueKind(x) === c),
             (x) => x.remaining,
           ) / 100,
       ),
@@ -244,8 +244,8 @@ function reportD(format, id, source = "collections", supplied = null) {
         : "",
   );
   if (!id && source === "collections" && tabD === "months")
-    monthsD.forEach((_, i) => {
-      total[i + 1] =
+    monthColumnsD().forEach((i, col) => {
+      total[col + 1] =
         sumD(annualD(), (p) => {
           const x = monthRows(p.id)[i].x;
           return x && x.status !== "reverse"

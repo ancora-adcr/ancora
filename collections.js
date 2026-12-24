@@ -24,6 +24,7 @@ const partsD = (i) =>
     .map((x) => ds.index.get(x.bill))
     .filter(Boolean);
 function clearCollections() {
+  savedD = {};
   revD++;
   yearD = Number(todayD().slice(0, 4));
   scopeD = ds = campaignD = null;
@@ -222,44 +223,24 @@ function groupsD() {
     });
 }
 function selectedD() {
-  const f = filterD;
-  return groupsD()
-    .filter((p) => {
-      const q = f.q,
-        match = [
-          p.name,
-          personInfo(find(p.id)),
-          ...p.rows.map((x) => label(ds.link.get(x.id)?.member)),
-        ].some((v) => Number.isFinite(personRank(v, q)));
-      const last = p.last?.info;
-      return (
-        match &&
-        (!isFormer(find(p.id), scopeD) ||
-          p.amount ||
-          p.review ||
-          f.status ||
-          f.q) &&
-        (!f.status ||
-          {
-            open: p.amount > 0,
-            paid: !p.amount && !p.review,
-            late: p.late > 0,
-            future: p.rows.some((x) => x.remaining && x.details.due > todayD()),
-            fresh: !last && p.amount,
-            follow: last?.follow === todayD(),
-            promise: p.amount && last?.promise && last.promise < todayD(),
-            review: p.review,
-          }[f.status])
-      );
-    })
-    .sort((a, b) =>
-      filterD.sort === "value"
-        ? b.amount - a.amount
-        : filterD.sort === "contact"
-          ? (a.last?.at || "").localeCompare(b.last?.at || "")
-          : (a.earliest || "9999").localeCompare(b.earliest || "9999") ||
-            b.amount - a.amount,
-    );
+  return sortD(
+    groupsD()
+      .map((p) => ({
+        ...p,
+        rows: p.rows.filter(
+          (x) => !filterD.category || dueKind(x) === filterD.category,
+        ),
+      }))
+      .filter(
+        (p) =>
+          p.rows.length &&
+          [
+            p.name,
+            personInfo(find(p.id)),
+            ...p.rows.map((x) => label(ds.link.get(x.id)?.member)),
+          ].some((v) => Number.isFinite(personRank(v, filterD.q))),
+      ),
+  );
 }
 function monthRows(id) {
   return monthsD.map((m, i) => {
@@ -296,15 +277,7 @@ const enrolledD = () =>
       .filter((r) => r.slot.startsWith(yearD + "-"))
       .map((r) => r.member),
   );
-const annualD = () =>
-  [...enrolledD()]
-    .map((id) => ({ id, name: label(id) }))
-    .filter((p) =>
-      Number.isFinite(
-        personRank(p.name + " " + (personInfo(find(p.id)) || ""), filterD.q),
-      ),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+const annualD = monthlyResultsD;
 const eligibleD = () =>
   list("person").filter((p) => p.data.teams?.includes(scopeD));
 function annualPrice() {
@@ -390,16 +363,24 @@ function activeCampaign() {
   return ds.campaigns.find((x) => x.id === campaignD);
 }
 function ordersD() {
-  return ds.orders.filter(
-    (o) =>
-      o.campaign === campaignD &&
-      Number.isFinite(
-        personRank(
-          [label(o.member), personInfo(find(o.member)), o.size].join(" "),
-          filterD.q,
-        ),
-      ) &&
-      (!filterD.delivery || o.delivery === filterD.delivery),
+  return sortD(
+    ds.orders
+      .filter(
+        (o) =>
+          o.campaign === campaignD &&
+          (!filterD.delivery || o.delivery === filterD.delivery) &&
+          [
+            label(o.member),
+            personInfo(find(o.member)),
+            label(o.payer),
+            o.size,
+          ].some((v) => Number.isFinite(personRank(v, filterD.q))),
+      )
+      .map((o) => ({
+        ...o,
+        name: label(o.member),
+        rows: partsD(o.id).filter((x) => x.status !== "reverse"),
+      })),
   );
 }
 function renderD() {
@@ -478,17 +459,18 @@ function renderD() {
       filterD.q,
       'placeholder="Buscar" aria-label="Buscar"',
     ) +
-    (tabD === "months"
-      ? ""
-      : dueBtn(
-          filterD.status || filterD.delivery ? "Filtros •" : "Filtros",
-          "filter",
-        )) +
+    dueBtn(
+      Object.entries(filterD).some(([k, v]) => k !== "q" && v)
+        ? "Filtros •"
+        : "Filtros",
+      "filter",
+    ) +
     ((tabD === "months" && !yearD) || (tabD === "orders" && !activeCampaign())
       ? ""
       : dueBtn("Exportar", "export")) +
     '</div><small id="totD"></small><div class="list" id="rowsD"></div>';
-  const old = $("#rowsD")?.scrollTop || 0;
+  const focused = document.activeElement?.name === "searchD",
+    pos = focused ? document.activeElement.selectionStart : 0;
   $("#viewD").innerHTML = html;
   $("[name=searchD]").oninput = (e) => {
     filterD.q = e.target.value;
@@ -499,7 +481,6 @@ function renderD() {
     yy.options[0].remove();
     yy.onchange = () => {
       yearD = Number(yy.value);
-      filterD = {};
       renderD();
     };
   }
@@ -513,123 +494,14 @@ function renderD() {
     };
   }
   drawD();
-  $("#rowsD").scrollTop = old;
+  if (focused) {
+    const field = $("[name=searchD]");
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(pos, pos);
+  }
 }
 function drawD() {
-  const segment = (data) =>
-    pageOf(
-      $("#rowsD"),
-      data,
-      "collect-" + tabD,
-      [scopeD, yearD, campaignD, filterD],
-      drawD,
-    );
-  const row = (n, s, v, act, id, warn, origins = "") =>
-    dueBtn(
-      '<span class="grow">' +
-        esc(n) +
-        origins +
-        "<small>" +
-        esc(s) +
-        '</small></span><b class="' +
-        (warn ? "loss" : "") +
-        '">' +
-        esc(v) +
-        "</b>",
-      act,
-      id,
-      "row",
-    );
-  let html = "";
-  if (tabD === "list") {
-    const people = selectedD();
-    $("#totD").textContent =
-      people.length +
-      " pessoas · " +
-      price(sumD(people, (p) => p.late)) +
-      " vencidos";
-    html = segment(people)
-      .map((p) =>
-        row(
-          p.name,
-          [
-            p.earliest
-              ? price(p.late) + " vencidos desde " + dateBR(p.earliest)
-              : p.amount
-                ? "Em aberto"
-                : "Em dia",
-
-            isFormer(find(p.id), scopeD) ? "Ex-participante" : "",
-            p.last?.info.promise && p.amount
-              ? "Promessa " + dateBR(p.last.info.promise)
-              : "",
-            p.review ? "Conferir Pix" : "",
-            p.last
-              ? p.last.info.historical
-                ? "Contato anterior"
-                : "Contato " + dateBR(day(p.last.at))
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          price(p.amount),
-          "person",
-          p.id,
-          p.late,
-          debtLine(p),
-        ),
-      )
-      .join("");
-  } else if (tabD === "months") {
-    const people = annualD();
-    $("#totD").textContent = people.length + " participantes";
-    html = segment(people)
-      .map((p) => {
-        const entries = monthRows(p.id)
-          .map((m) => m.x)
-          .filter((x) => x && x.status !== "reverse");
-        return row(
-          p.name,
-          (isFormer(find(p.id), scopeD) ? "Ex-participante · " : "") +
-            entries.length +
-            " meses · " +
-            price(sumD(entries, (x) => x.details.amount)) +
-            " previstos",
-          price(sumD(entries, (x) => x.remaining)),
-          "grid",
-          p.id,
-          entries.some(overdueD),
-        );
-      })
-      .join("");
-  } else {
-    const list = ordersD();
-    $("#totD").textContent =
-      sumD(list, (o) => o.qty) +
-      " unidades · " +
-      sumD(
-        list.filter((o) => ["ready", "ordered"].includes(o.delivery)),
-        (o) => o.qty,
-      ) +
-      " a entregar";
-    html = segment(list)
-      .map((o) =>
-        row(
-          label(o.member),
-          o.qty +
-            " × " +
-            (o.size || "Sem tamanho") +
-            " · " +
-            stagesD[o.delivery],
-          price(sumD(partsD(o.id), (x) => x.remaining)),
-          "order",
-          o.id,
-        ),
-      )
-      .join("");
-  }
-  $("#rowsD").innerHTML =
-    html || '<p class="empty">Nenhum registro encontrado.</p>';
+  collectionRowsD();
 }
 function dForm(title, html, op, collect) {
   const request = crypto.randomUUID(),
@@ -856,8 +728,9 @@ async function dueAction(act, id) {
     p = groupsD().find((p) => p.id === id);
   switch (act) {
     case "tab":
+      savedD[tabD] = filterD;
       tabD = id;
-      filterD = {};
+      filterD = savedD[id] || {};
       break;
     case "annual":
       return newYearD();
@@ -891,46 +764,11 @@ async function dueAction(act, id) {
       }
       return;
     case "filter":
-      return modal(
-        "Filtros",
-        tabD === "list"
-          ? select(
-              "Situação",
-              "status",
-              opts({
-                open: "Em aberto",
-                paid: "Em dia",
-                late: "Vencidos",
-                future: "A vencer",
-                fresh: "Sem contato",
-                follow: "Retorno hoje",
-                promise: "Promessa vencida",
-                review: "Conferir Pix",
-              }),
-              filterD.status,
-              "Todas",
-            ) +
-              select(
-                "Ordem",
-                "sort",
-                opts({ value: "Maior saldo", contact: "Contato mais antigo" }),
-                filterD.sort,
-                "Maior atraso",
-              )
-          : select(
-              "Entrega",
-              "delivery",
-              opts(stagesD),
-              filterD.delivery,
-              "Todas",
-            ),
-        "Aplicar",
-        (f) => {
-          filterD = { ...filterD, ...Object.fromEntries(f) };
-          panel.close();
-          renderD();
-        },
-      );
+      return filterDialogD();
+    case "resetFilters":
+      filterD = { q: filterD.q };
+      panel.close();
+      return renderD();
     case "person":
       return profileD(id);
     case "grid":
@@ -1011,7 +849,7 @@ async function dueAction(act, id) {
         (f) => ({ ...Object.fromEntries(f), id: c.id }),
       );
     case "info": {
-      const list = ordersD(),
+      const list = ds.orders.filter((o) => o.campaign === campaignD),
         out = list
           .map((o) => ds.index.get(o.supplier_bill))
           .filter((x) => x && x.status !== "reverse");

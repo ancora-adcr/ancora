@@ -621,7 +621,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.06</footer><nav>' +
+    '<footer class="version">V 5.07</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +

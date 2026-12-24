@@ -22,6 +22,7 @@ const pendingPix = (x) => !!x.held || ds.proof.has(x.id);
 function dueCategories(p) {
   return bucket(p.rows, dueKind).sort(
     (a, b) =>
+      Number(b[1].some(overdueD)) - Number(a[1].some(overdueD)) ||
       dueSum(b[1]) - dueSum(a[1]) ||
       Number(b[1].some(pendingPix)) - Number(a[1].some(pendingPix)),
   );
@@ -101,7 +102,17 @@ function categoryBlock(k, rows, open) {
         : "receipt";
   const byDate = (a, b) =>
     (a.details.due || "").localeCompare(b.details.due || "");
-  const sorted = rows.slice().sort(byDate);
+  const dates = paymentsD();
+  const sorted = rows
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(overdueD(b) || false) - Number(overdueD(a) || false) ||
+        b.remaining - a.remaining ||
+        (a.remaining
+          ? byDate(a, b)
+          : (dates.get(b.id) || "").localeCompare(dates.get(a.id) || "")),
+    );
   let body = "";
   if (monthly) {
     for (const [key, group] of bucket(
@@ -192,7 +203,7 @@ function profileD(id) {
     contacts = ds.contacts.filter((c) => c.info.member === id),
     person = find(id);
   const note = [
-    p.review ? "Conferir Pix" : "",
+    p.rows.some(pendingPix) ? "Conferir Pix" : "",
     p.earliest ? "Desde " + dateBR(p.earliest) : "",
     last
       ? last.historical
@@ -204,24 +215,6 @@ function profileD(id) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const hist = contacts
-    .map(
-      (c) =>
-        "<p>" +
-        esc(
-          [
-            c.info.historical ? "Histórico" : dateBR(day(c.at)),
-            c.info.note,
-            c.info.follow && "Retorno " + dateBR(c.info.follow),
-            c.info.promise && "Promessa " + dateBR(c.info.promise),
-            admin && label(c.by),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ) +
-        "</p>",
-    )
-    .join("");
   const cats = dueCategories(p),
     ongoing = cats.filter(([, r]) => dueSum(r) || r.some(pendingPix)),
     paid = cats.filter(([, r]) => !dueSum(r) && !r.some(pendingPix));
@@ -239,7 +232,7 @@ function profileD(id) {
   modal(p.name, '<div id="billD">' + rows + "</div>");
   const held = sumD(p.rows, (x) => x.held || 0),
     future = sumD(
-      p.rows.filter((x) => x.details.due > todayD()),
+      p.rows.filter((x) => x.details.due >= todayD()),
       (x) => x.remaining - x.held,
     );
   const rest = p.amount - held - future - p.late;
@@ -252,7 +245,7 @@ function profileD(id) {
       (isFormer(person, scopeD) ? " · Ex-participante" : "") +
       "<div>" +
       badge("Vencido", p.late, "red55") +
-      badge("A vencer", future, "gold55") +
+      badge("A vencer ou hoje", future, "gold55") +
       (rest ? badge("Sem data", rest, "muted55") : "") +
       (held ? badge("Pix", held, "blue55") : "") +
       "</div><small>" +
@@ -274,19 +267,9 @@ function profileD(id) {
       '<button type="button" id="more55">Mais</button></div><div id="extra55" hidden>' +
       dueBtn("Exportar ficha", "export", id) +
       (phoneSummary(person) ? "<p>" + phoneSummary(person) + "</p>" : "") +
-      (hist ? "<b>Histórico</b>" + hist : "") +
-      "<details><summary>Ver lançamentos</summary>" +
-      p.rows
-        .map((x) =>
-          dueBtn(
-            esc(titleCash(x)) + " · " + price(x.details.amount),
-            "source",
-            x.id,
-          ),
-        )
-        .join("") +
-      "</details></div>",
+      '<button type="button" id="showHistory57">Histórico</button></div>',
   );
+  $("#showHistory57").onclick = () => historyD(p, contacts);
   $("#more55").onclick = () => {
     $("#extra55").hidden = !$("#extra55").hidden;
     $("#more55").textContent = $("#extra55").hidden ? "Mais" : "Voltar";

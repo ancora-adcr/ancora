@@ -1443,7 +1443,7 @@ fieldset label {
 .paging + #rows {
   max-height: max(145px, calc(100dvh - 360px));
 }
-.paging + #rowsD {
+#rowsD:has(> .paging) {
   max-height: max(145px, calc(100dvh - 450px));
 }
 .paging + #kList {
@@ -1459,4 +1459,114 @@ fieldset label {
     min-width: 36px;
     padding: 0 3px;
   }
+}
+#totD {
+  display: block;
+  margin: 2px 0;
+  color: #244c41;
+  line-height: 1.4;
+}
+#rowsD .row {
+  padding: 11px 12px;
+  gap: 7px;
+}
+#rowsD .row .grow {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#rowsD .row small {
+  font-size: 13px;
+  line-height: 1.35;
+}
+#rowsD b:empty {
+  display: none;
+}
+.paid57 {
+  padding: 0 10px;
+}
+.paid57 summary {
+  padding: 14px 2px;
+  font-weight: 600;
+  color: #195141;
+  cursor: pointer;
+}
+#settled57 {
+  max-height: 35dvh;
+  overflow: auto;
+}
+#history57 {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+#history57 .pair > * {
+  min-width: 0;
+}
+#history57 input,
+#history57 select {
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+}
+#historyRows .row {
+  padding: 11px;
+  overflow-wrap: anywhere;
+}
+#historyRows {
+  max-height: 42dvh;
+  overflow: auto;
+}
+@media (max-width: 380px) {
+  #rowsD .row {
+    font-size: 14px;
+  }
+  #collect .tools button {
+    padding: 6px 8px;
+  }
+}
+#rowsD {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: max(195px, calc(100dvh - 405px));
+  overflow: hidden;
+}
+#rowsD:has(> .paging) {
+  max-height: max(205px, calc(100dvh - 405px));
+}
+#pending57,
+#settled57 {
+  overflow: auto;
+  min-height: 0;
+  scroll-padding: 5px;
+}
+#pending57:empty {
+  display: none;
+}
+#rowsD > .paging {
+  margin: 3px 6px;
+}
+#rowsD .paid57 {
+  background: #f1f7f4;
+  border-top: 1px solid #dbe8e2;
+  margin: 0;
+  flex: none;
+}
+#rowsD:has(.paid57[open]) > #pending57,
+#rowsD:has(.paid57[open]) > .paging {
+  display: none;
+}
+#rowsD:has(.paid57[open]) {
+  overflow: auto;
+}
+#rowsD .paid57[open] summary {
+  position: sticky;
+  top: 0;
+  background: #f1f7f4;
+  z-index: 1;
+}
+#rowsD .row .gold55,
+#rowsD .row .blue55 {
+  border-radius: 6px;
+  padding: 3px 5px;
 }
