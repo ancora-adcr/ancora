@@ -265,6 +265,7 @@ function profileD(id) {
         ? dueBtn("Mensagem", "message", id)
         : "") +
       '<button type="button" id="more55">Mais</button></div><div id="extra55" hidden>' +
+      personEditD(id) +
       dueBtn("Exportar ficha", "export", id) +
       (phoneSummary(person) ? "<p>" + phoneSummary(person) + "</p>" : "") +
       '<button type="button" id="showHistory57">Histórico</button></div>',
@@ -342,9 +343,12 @@ function rosterFields(o) {
                 [
                   e.date ? dateBR(e.date) : "Data não informada",
                   label(e.team),
-                  { join: "Entrada", exit: "Saída", return: "Retorno" }[
-                    e.event
-                  ],
+                  {
+                    join: "Entrada",
+                    exit: "Saída",
+                    return: "Retorno",
+                    correction: "Saída corrigida",
+                  }[e.event],
                   e.cutoff && "Até " + e.cutoff.split("-").reverse().join("/"),
                   e.note,
                 ]
@@ -368,6 +372,21 @@ function bindRoster(o) {
       initial = field.checked;
     const title = button.textContent;
     button.onclick = () => field.click();
+    const former = isFormer(o, team);
+    if (former) {
+      const line = document.createElement("div");
+      line.className = "correct58";
+      line.innerHTML =
+        '<small>Ex-participante</small><button type="button">Corrigir saída</button>';
+      row.insertBefore(line, box);
+      line.querySelector("button").onclick = () => {
+        field.click();
+        box.dataset.correct = "yes";
+        box.innerHTML =
+          "<strong>Participante atual</strong>" +
+          input("Observação", "note55", "", "maxlength=180");
+      };
+    }
     field.onchange = () => {
       const changed = initial !== field.checked,
         today = todayD();
@@ -375,6 +394,8 @@ function bindRoster(o) {
         delete field.form.dataset.archive;
         field.form.querySelector("footer .primary").textContent = "Salvar";
       }
+      delete box.dataset.correct;
+      if (former) row.querySelector(".correct58").hidden = changed;
       box.hidden = !changed;
       button.textContent = changed ? "Desfazer" : title;
       box.innerHTML = !changed
@@ -416,6 +437,7 @@ async function participationChanges(o, data) {
     if (box.hidden) continue;
     const read = (n) => box.querySelector('[name="' + n + '"]')?.value;
     const item = (changed[t] = { date: read("date55"), note: read("note55") });
+    if (box.dataset.correct) item.correction = true;
     if (!data.teams.includes(t)) {
       item.cutoff = read("cut55");
       const rights = model.rights?.[t] || [];

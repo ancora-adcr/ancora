@@ -425,25 +425,37 @@ function suggestNames(field, multi) {
         .filter((p) => associated(p, kt))
         .map(pickItem),
       query,
-    ).slice(0, 5);
-    for (const x of choices) {
-      const next = base + x.title;
-      if (next.length > field.maxLength) continue;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = x.title + (x.info ? " · " + x.info : "");
-      button.onmousedown = (e) => e.preventDefault();
-      button.onclick = () => {
-        choosing = true;
-        field.value = next;
-        rememberChoice(x.id);
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-        box.replaceChildren();
-        field.focus();
-        choosing = false;
-      };
-      box.append(button);
+    ).filter((x) => (base + x.title).length <= field.maxLength);
+    const results = document.createElement("div");
+    box.append(results);
+    function paint() {
+      results.replaceChildren();
+      for (const x of pageOf(
+        results,
+        choices,
+        "hint-" + field.name,
+        [kt, query, base],
+        paint,
+      )) {
+        const next = base + x.title;
+        if (next.length > field.maxLength) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = x.title + (x.info ? " · " + x.info : "");
+        button.onmousedown = (e) => e.preventDefault();
+        button.onclick = () => {
+          choosing = true;
+          field.value = next;
+          rememberChoice(x.id);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+          box.replaceChildren();
+          field.focus();
+          choosing = false;
+        };
+        results.append(button);
+      }
     }
+    paint();
   }
   field.autocomplete = "off";
   field.addEventListener("input", refresh);

@@ -77,6 +77,7 @@ const actions = {
   revoke: "Sessão encerrada",
   create: "Cadastro",
   edit: "Edição",
+  correct_membership: "Correção de participação",
   trash: "Exclusão",
   archived: "Arquivamento",
   active: "Restauração",
@@ -621,7 +622,7 @@ function draw() {
     btn(icon("log-out") + " Sair", "out") +
     "</header>" +
     main +
-    '<footer class="version">V 5.07</footer><nav>' +
+    '<footer class="version">V 5.08</footer><nav>' +
     nav("home", "Início", "house") +
     (hasKitchen() ? nav("cantina", "Cantina", "utensils") : "") +
     (can("finance") ? nav("cash", "Caixa", "wallet") : "") +
@@ -739,13 +740,13 @@ function rows() {
         (route === "person" &&
           (filters.participation === "former"
             ? !previousTeams(o).some((t) => !filters.team || filters.team === t)
-            : filters.team
-              ? !d.teams?.includes(filters.team)
-              : filters.participation === "current"
-                ? !d.teams?.length
-                : !filters.state &&
-                  !d.teams?.length &&
-                  previousTeams(o).length > 0)) ||
+            : filters.participation === "current"
+              ? filters.team
+                ? !d.teams?.includes(filters.team)
+                : !d.teams?.length
+              : filters.team &&
+                !associated(o, filters.team) &&
+                !isFormer(o, filters.team))) ||
         (filters.bond && d.bond !== filters.bond) ||
         (filters.role && !roles.includes(filters.role)) ||
         (filters.access && !!ac.length !== (filters.access === "yes"))
@@ -885,7 +886,7 @@ function filter() {
             "participation",
             opts({ current: "Participante", former: "Ex-participante" }),
             filters.participation,
-            "Padrão",
+            "Todos",
           ) +
           select("Vínculo", "bond", list("bond"), filters.bond, "Todos") +
           select("Função", "role", list("role"), filters.role, "Todas") +
@@ -943,7 +944,7 @@ async function imageData(file) {
   return c.toDataURL("image/webp", 0.85);
 }
 function edit(o) {
-  let k = route,
+  let k = o?.kind || route,
     d = o?.data || {},
     isAccount = k === "account",
     canEdit =
@@ -981,7 +982,13 @@ function edit(o) {
         .map((c, i) => phoneRow({ ...c, primary: i === 0 }, o?.id))
         .join("") +
       '</div><button type="button" id="morePhones">+ Telefone</button></details>' +
-      select("Vínculo", "bond", list("bond"), d.bond, "Sem vínculo") +
+      select(
+        "Vínculo com a igreja",
+        "bond",
+        list("bond"),
+        d.bond,
+        "Sem vínculo",
+      ) +
       rosterFields(o) +
       "<details><summary>Atendimento sem participação</summary>" +
       list("team")
@@ -1156,7 +1163,7 @@ function edit(o) {
     const transitions =
       k === "person" ? await participationChanges(o, data) : {};
     if (!transitions) return;
-    await rpc("save", {
+    const saved = await rpc("save", {
       id: o?.id,
       rev: o?.rev,
       kind: k,
@@ -1167,6 +1174,16 @@ function edit(o) {
     });
     panel.close();
     if (!o) filters = {};
+    if (
+      o &&
+      k === "person" &&
+      model &&
+      saved?.id === o.id &&
+      saved.rev > o.rev
+    ) {
+      model.items = model.items.map((p) => (p.id === saved.id ? saved : p));
+      draw();
+    }
     await load();
     if (archive) {
       const archived = find(o.id);

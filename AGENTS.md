@@ -6,6 +6,6 @@ Autorizar no banco por função e ministério, proteger o último administrador,
 Corrigir e retestar antes de incrementar a versão e publicar na main quando autorizado. Verificar a publicação e documentar limitações reais.
 
 ## Listas e cadastros
-- Usar lists.js para listas extensas, com 10 itens iniciais, busca antes da paginação e filtros conforme o contexto. Manter página e posição ao fechar a ficha.
+- Usar lists.js para listas extensas, com 100 itens por página sem seletor de quantidade, busca antes da paginação e filtros conforme o contexto. Manter página e posição ao fechar a ficha.
 - Conferir nomes iguais, acentos e apelidos. Manter sigla e vínculo separados do nome. Nunca deduzir permissões ou ministério pelo vínculo.
 - Testar primeira e última página, filtro sem resultado, seleção em várias páginas, totais e exportações completos e celular de 320 px.

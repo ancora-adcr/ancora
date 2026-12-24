@@ -520,6 +520,12 @@ function dForm(title, html, op, collect) {
     toast("Registro salvo.");
   });
 }
+function personEditD(id) {
+  const p = find(id);
+  return p?.kind === "person" && p.state === "active" && (admin || hasD("edit"))
+    ? btn("Editar cadastro", "open", id)
+    : "";
+}
 function gridD(id) {
   const cells = monthRows(id);
   const html =
@@ -551,6 +557,7 @@ function gridD(id) {
   modal(
     label(id) + " · " + yearD,
     html +
+      personEditD(id) +
       (hasD("dues") || hasD("waive")
         ? dueBtn("Configurar meses", "setup", id)
         : "") +
@@ -906,6 +913,7 @@ async function dueAction(act, id) {
               "</p>",
           )
           .join("") +
+        personEditD(o.member) +
         dueBtn("Ficha · " + esc(label(o.payer)), "person", o.payer) +
         (o.supplier_bill
           ? dueBtn("Conta do fornecedor", "source", o.supplier_bill)
