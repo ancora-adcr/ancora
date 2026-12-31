@@ -23,8 +23,8 @@ const sessionStore = {
   },
 };
 const db = window.supabase?.createClient(
-  "https://lhsljganbqnerohqicpa.supabase.co",
-  "sb_publishable_O3QN6ijHM_i9jnXglbxffQ_Lc_ik0VT",
+  "https://iubxudhkvnwhfdnukppn.supabase.co",
+  "sb_publishable_L79HL9wXnnK_HiEgNyedtA_EUOfmQ3i",
   { auth: { storage: sessionStore } },
 );
 const logo = $("[rel=icon]").href,
